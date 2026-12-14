@@ -85,7 +85,7 @@ public final class ErrorModal {
             lineY += textRenderer.lineHeight + 2;
         }
 
-        closeButton.extractRenderState(context, mouseX, mouseY, delta);
+        closeButton.extractRenderState(context);
     }
 
     public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {

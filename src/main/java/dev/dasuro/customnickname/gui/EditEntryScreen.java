@@ -248,18 +248,18 @@ public class EditEntryScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void extractBackground(GuiGraphicsExtractor context) {
+        super.extractBackground(context);
         context.fill(0, 0, this.width, this.height, 0xC0101010);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        boolean modalOpen = errorModal != null && errorModal.isOpen();
-        int uiMouseX = modalOpen ? -10000 : mouseX;
-        int uiMouseY = modalOpen ? -10000 : mouseY;
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
 
-        super.extractRenderState(context, uiMouseX, uiMouseY, delta);
+        super.extractRenderState(context);
 
         context.text(
                 this.font,

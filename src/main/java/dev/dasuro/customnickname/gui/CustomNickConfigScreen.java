@@ -95,7 +95,7 @@ public class CustomNickConfigScreen extends Screen {
                 .bounds(tabX, tabY, tabWidth, tabHeight)
                 .build();
         this.addTabBtn.active = true;
-        this.addTabBtn.visible = false;
+        this.addTabBtn.setVisible(false);
         this.addWidget(this.addTabBtn);
 
         this.entriesTabBtn = Button.builder(t("tab.entries"), b -> {
@@ -105,7 +105,7 @@ public class CustomNickConfigScreen extends Screen {
                 .bounds(tabX + tabWidth + tabGap, tabY, tabWidth, tabHeight)
                 .build();
         this.entriesTabBtn.active = true;
-        this.entriesTabBtn.visible = false;
+        this.entriesTabBtn.setVisible(false);
         this.addWidget(this.entriesTabBtn);
 
         this.optionsTabBtn = Button.builder(t("tab.options"), b -> {
@@ -115,7 +115,7 @@ public class CustomNickConfigScreen extends Screen {
                 .bounds(tabX + (tabWidth + tabGap) * 2, tabY, tabWidth, tabHeight)
                 .build();
         this.optionsTabBtn.active = true;
-        this.optionsTabBtn.visible = false;
+        this.optionsTabBtn.setVisible(false);
         this.addWidget(this.optionsTabBtn);
 
         int contentTop = tabY + tabHeight + 8;
@@ -500,18 +500,22 @@ public class CustomNickConfigScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void extractBackground(GuiGraphicsExtractor context) {
+        super.extractBackground(context);
         context.fill(0, 0, this.width, this.height, 0xC0101010);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
+
         boolean modalOpen = errorModal != null && errorModal.isOpen();
         int uiMouseX = modalOpen ? -10000 : mouseX;
         int uiMouseY = modalOpen ? -10000 : mouseY;
 
-        super.extractRenderState(context, uiMouseX, uiMouseY, delta);
+        super.extractRenderState(context);
 
         context.text(
                 this.font,
@@ -857,13 +861,7 @@ public class CustomNickConfigScreen extends Screen {
         }
 
         @Override
-        public void extractContent(
-                GuiGraphicsExtractor context,
-                int mouseX,
-                int mouseY,
-                boolean hovered,
-                float delta
-        ) {
+        public void extractContent(GuiGraphicsExtractor context, boolean hovered) {
             int x = entriesList != null ? entriesList.rowLeft() : 20;
             int y = this.getY();
             int entryWidth = entriesList != null ? entriesList.getRowWidth() : (CustomNickConfigScreen.this.width - 40);
@@ -925,8 +923,8 @@ public class CustomNickConfigScreen extends Screen {
             deleteButton.setX(bx + 50 + 4);
             deleteButton.setY(buttonY);
 
-            editButton.extractRenderState(context, mouseX, mouseY, delta);
-            deleteButton.extractRenderState(context, mouseX, mouseY, delta);
+            editButton.extractRenderState(context);
+            deleteButton.extractRenderState(context);
 
             // Separator line at the bottom of this row (skip for the last entry)
             int index = entriesList != null ? entriesList.children().indexOf(this) : -1;
