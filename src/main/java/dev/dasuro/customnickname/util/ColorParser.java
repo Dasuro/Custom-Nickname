@@ -45,10 +45,7 @@ public class ColorParser {
     private record StyledChar(String character, Style style) {
     }
 
-    public static MutableComponent buildNick(
-            NickEntry nick,
-            MutableComponent serverOriginal
-    ) {
+    public static MutableComponent buildNick(NickEntry nick, MutableComponent serverOriginal) {
         if (nick == null) return Component.empty();
 
         String nickname = nick.nickname;
@@ -126,11 +123,7 @@ public class ColorParser {
 
         while (matcher.find()) {
             if (matcher.start() > lastEnd) {
-                appendCodePointChars(
-                        input.substring(lastEnd, matcher.start()),
-                        formatting,
-                        result
-                );
+                appendCodePointChars(input.substring(lastEnd, matcher.start()), formatting, result);
             }
 
             if (matcher.group(1) == null) {
@@ -156,11 +149,7 @@ public class ColorParser {
      * Builds a rainbow-wave text from pre-parsed styled characters.
      * Each character keeps its formatting but gets its color from the rainbow.
      */
-    private static MutableComponent rainbowWave(
-            List<StyledChar> chars,
-            long timeMs,
-            float speed
-    ) {
+    private static MutableComponent rainbowWave(List<StyledChar> chars, long timeMs, float speed) {
         MutableComponent result = Component.empty();
         if (chars == null || chars.isEmpty()) return result;
 
@@ -183,10 +172,7 @@ public class ColorParser {
         return result;
     }
 
-    public static MutableComponent applyOriginalStyle(
-            String newText,
-            MutableComponent original
-    ) {
+    public static MutableComponent applyOriginalStyle(String newText, MutableComponent original) {
         if (newText == null || newText.isEmpty()) return Component.empty();
 
         List<String> targetChars = splitVisibleChars(newText);
@@ -203,11 +189,6 @@ public class ColorParser {
         }
 
         return result;
-    }
-
-    public static boolean hasColorCodes(String input) {
-        if (input == null || input.isEmpty()) return false;
-        return CODE_PATTERN.matcher(input).find();
     }
 
     /** Returns true only if the input contains actual color codes (hex or legacy 0-9, a-f). */
@@ -307,11 +288,7 @@ public class ColorParser {
         }
     }
 
-    private static void appendFormattedLiteralAsChars(
-            String raw,
-            Style baseStyle,
-            List<StyledChar> out
-    ) {
+    private static void appendFormattedLiteralAsChars(String raw, Style baseStyle, List<StyledChar> out) {
         if (raw == null || raw.isEmpty()) return;
 
         Style current = baseStyle != null ? baseStyle : Style.EMPTY;
@@ -347,11 +324,7 @@ public class ColorParser {
         }
     }
 
-    private static void appendCodePointChars(
-            String text,
-            Style style,
-            List<StyledChar> out
-    ) {
+    private static void appendCodePointChars(String text, Style style, List<StyledChar> out) {
         if (text == null || text.isEmpty()) return;
 
         int i = 0;
@@ -391,20 +364,12 @@ public class ColorParser {
         return child.applyTo(parent);
     }
 
-    private static Style mapOriginalStyle(
-            List<StyledChar> sourceChars,
-            int targetIndex,
-            int targetLength
-    ) {
+    private static Style mapOriginalStyle(List<StyledChar> sourceChars, int targetIndex, int targetLength) {
         if (sourceChars == null || sourceChars.isEmpty()) {
             return Style.EMPTY;
         }
 
-        double sourcePos = computeSourcePosition(
-                targetIndex,
-                targetLength,
-                sourceChars.size()
-        );
+        double sourcePos = computeSourcePosition(targetIndex, targetLength, sourceChars.size());
 
         int nearestIndex = clamp(
                 (int) Math.round(sourcePos),
@@ -425,11 +390,7 @@ public class ColorParser {
         return base;
     }
 
-    private static double computeSourcePosition(
-            int targetIndex,
-            int targetLength,
-            int sourceLength
-    ) {
+    private static double computeSourcePosition(int targetIndex, int targetLength, int sourceLength) {
         if (sourceLength <= 1) return 0.0;
         if (targetLength <= 1) return (sourceLength - 1) / 2.0;
 
@@ -437,10 +398,7 @@ public class ColorParser {
                 / (double) (targetLength - 1);
     }
 
-    private static Integer interpolateColor(
-            List<StyledChar> sourceChars,
-            double sourcePos
-    ) {
+    private static Integer interpolateColor(List<StyledChar> sourceChars, double sourcePos) {
         if (sourceChars == null || sourceChars.isEmpty()) return null;
 
         int leftIndex = clamp((int) Math.floor(sourcePos), 0, sourceChars.size() - 1);
@@ -562,16 +520,6 @@ public class ColorParser {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
-    }
-
-    private static Style extractFirstStyle(Component text) {
-        List<StyledChar> chars = extractStyledChars(text);
-        for (StyledChar c : chars) {
-            if (c.style() != null && !c.style().equals(Style.EMPTY)) {
-                return c.style();
-            }
-        }
-        return Style.EMPTY;
     }
 
     private static Style applyLegacy(Style style, char code) {

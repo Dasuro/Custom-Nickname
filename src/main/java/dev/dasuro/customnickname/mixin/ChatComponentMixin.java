@@ -929,12 +929,7 @@ public class ChatComponentMixin {
         StringBuilder visibleText = new StringBuilder();
 
         for (Component sibling : siblings) {
-            if (!collectFlatTextPieces(
-                    sibling,
-                    inheritedStyle,
-                    pieces,
-                    visibleText
-            )) {
+            if (!collectFlatTextPieces(sibling, inheritedStyle, pieces, visibleText)) {
                 return null;
             }
         }
@@ -1010,13 +1005,7 @@ public class ChatComponentMixin {
         int previousEnd = 0;
 
         for (DirectGradientMatch match : matches) {
-            appendDirectRange(
-                    rebuilt,
-                    pieces,
-                    previousEnd,
-                    match.start(),
-                    inheritedStyle
-            );
+            appendDirectRange(rebuilt, pieces, previousEnd, match.start(), inheritedStyle);
 
             // Den ursprünglichen Namen mitsamt den einzelnen Server-Farben
             // zusammensetzen. ColorParser kann daraus den Verlauf übernehmen.
@@ -1045,25 +1034,14 @@ public class ChatComponentMixin {
                     originalGradientName
             );
 
-            NickDisplayBuilder.appendServerColorMarker(
-                    nickname,
-                    match.entry(),
-                    originalGradientName,
-                    null
-            );
+            NickDisplayBuilder.appendServerColorMarker(nickname, match.entry(), originalGradientName, null);
 
             rebuilt.append(nickname);
 
             previousEnd = match.end();
         }
 
-        appendDirectRange(
-                rebuilt,
-                pieces,
-                previousEnd,
-                visible.length(),
-                inheritedStyle
-        );
+        appendDirectRange(rebuilt, pieces, previousEnd, visible.length(), inheritedStyle);
 
         return rebuilt;
     }

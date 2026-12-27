@@ -161,14 +161,7 @@ public class CustomNickConfigScreen extends Screen {
         addUsername.setMaxLength(16);
         this.addRenderableWidget(addUsername);
 
-        addNickname = new EditBox(
-                this.font,
-                x,
-                top + 30,
-                w,
-                20,
-                t("field.nickname")
-        );
+        addNickname = new EditBox(this.font, x, top + 30, w, 20, t("field.nickname"));
         addNickname.setHint(t("placeholder.nickname"));
         addNickname.setMaxLength(4096);
         this.addRenderableWidget(addNickname);
@@ -215,14 +208,7 @@ public class CustomNickConfigScreen extends Screen {
                         .build()
         );
 
-        this.rainbowSpeedSlider = new AbstractSliderButton(
-                x + btnW + 10,
-                btnY + 30,
-                btnW,
-                20,
-                Component.empty(),
-                (addRainbowSpeed - 0.1f) / 4.9f
-        ) {
+        this.rainbowSpeedSlider = new AbstractSliderButton(x + btnW + 10, btnY + 30, btnW, 20, Component.empty(), (addRainbowSpeed - 0.1f) / 4.9f) {
             {
                 this.updateMessage();
             }
@@ -344,14 +330,7 @@ public class CustomNickConfigScreen extends Screen {
         int searchFieldX = 20 + searchLabelWidth;
         int searchFieldW = this.width - 40 - searchLabelWidth;
 
-        searchField = new EditBox(
-                this.font,
-                searchFieldX,
-                top,
-                searchFieldW,
-                20,
-                t("field.search")
-        );
+        searchField = new EditBox(this.font, searchFieldX, top, searchFieldW, 20, t("field.search"));
         searchField.setMaxLength(256);
         searchField.setResponder(query -> refreshEntries());
         // Preserve search text across tab switches / resizes
@@ -360,13 +339,7 @@ public class CustomNickConfigScreen extends Screen {
         int listTop = top + 26;
         int listHeight = this.height - listTop - 40;
 
-        entriesList = new EntriesList(
-                Minecraft.getInstance(),
-                this.width,
-                listHeight,
-                listTop,
-                28
-        );
+        entriesList = new EntriesList(Minecraft.getInstance(), this.width, listHeight, listTop, 28);
 
         refreshEntries();
         this.addRenderableWidget(entriesList);
@@ -517,14 +490,7 @@ public class CustomNickConfigScreen extends Screen {
 
         super.extractRenderState(context);
 
-        context.text(
-                this.font,
-                Component.translatable("gui.customnickname.title"),
-                10,
-                2,
-                0xFFFFFF,
-                true
-        );
+        context.text(this.font, Component.translatable("gui.customnickname.title"), 10, 2, 0xFFFFFF, true);
 
         if (this.addTabBtn != null) {
             FramedButtonWidget.renderTab(context, this.addTabBtn, this.addTabBtn.getMessage(), uiMouseX, uiMouseY, tab == Tab.ADD);
@@ -559,41 +525,13 @@ public class CustomNickConfigScreen extends Screen {
         }
 
         if (tab == Tab.ENTRIES && searchField != null) {
-            context.text(
-                    this.font,
-                    t("search_label"),
-                    20,
-                    searchField.getY() + (searchField.getHeight() - this.font.lineHeight) / 2 + 1,
-                    0xFFAAAAAA,
-                    true
-            );
+            context.text(this.font, t("search_label"), 20, searchField.getY() + (searchField.getHeight() - this.font.lineHeight) / 2 + 1, 0xFFAAAAAA, true);
         }
 
         if (tab == Tab.OPTIONS) {
-            context.text(
-                    this.font,
-                    t("storage_mode_label"),
-                    optionsLabelX,
-                    optionsLabelY,
-                    0xFFFFFFFF,
-                    true
-            );
-            context.text(
-                    this.font,
-                    t("indicator_label"),
-                    indicatorLabelX,
-                    indicatorLabelY,
-                    0xFFFFFFFF,
-                    true
-            );
-            context.text(
-                    this.font,
-                    t("server_color_marker_label"),
-                    serverColorMarkerLabelX,
-                    serverColorMarkerLabelY,
-                    0xFFFFFFFF,
-                    true
-            );
+            context.text(this.font, t("storage_mode_label"), optionsLabelX, optionsLabelY, 0xFFFFFFFF, true);
+            context.text(this.font, t("indicator_label"), indicatorLabelX, indicatorLabelY, 0xFFFFFFFF, true);
+            context.text(this.font, t("server_color_marker_label"), serverColorMarkerLabelX, serverColorMarkerLabelY, 0xFFFFFFFF, true);
         }
 
         if (tab == Tab.ADD && addPreviewY != -1) {
@@ -644,14 +582,7 @@ public class CustomNickConfigScreen extends Screen {
                     context.enableScissor(scissorLeft, boxY, scissorRight, boxBottom);
                 }
 
-                context.text(
-                        this.font,
-                        nickText,
-                        previewTextX,
-                        y,
-                        0xFFFFFFFF,
-                        true
-                );
+                context.text(this.font, nickText, previewTextX, y, 0xFFFFFFFF, true);
 
                 if (scissorRight > scissorLeft) {
                     context.disableScissor();
@@ -798,13 +729,7 @@ public class CustomNickConfigScreen extends Screen {
     }
 
     private static class EntriesList extends ContainerObjectSelectionList<EntryRow> {
-        public EntriesList(
-                Minecraft client,
-                int width,
-                int height,
-                int y,
-                int itemHeight
-        ) {
+        public EntriesList(Minecraft client, int width, int height, int y, int itemHeight) {
             super(client, width, height, y, itemHeight);
         }
 
@@ -904,14 +829,7 @@ public class CustomNickConfigScreen extends Screen {
                     context.enableScissor(previewX, y, textAreaRight, y + 26);
                 }
 
-                context.text(
-                        font,
-                        preview,
-                        previewX,
-                        textY,
-                        0xFFFFFFFF,
-                        true
-                );
+                context.text(font, preview, previewX, textY, 0xFFFFFFFF, true);
 
                 if (textAreaRight > previewX) {
                     context.disableScissor();

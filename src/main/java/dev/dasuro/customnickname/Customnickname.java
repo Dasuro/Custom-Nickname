@@ -39,11 +39,7 @@ public class Customnickname implements ClientModInitializer {
 
         // Register keybind
         OPEN_MENU_KEY = KeyMappingHelper.registerKeyMapping(
-                new KeyMapping(
-                        "key.customnickname.open_menu",
-                        SDLKeycode.SDLK_N,
-                        KeyMapping.Category.MISC
-                )
+                new KeyMapping("key.customnickname.open_menu", SDLKeycode.SDLK_N, KeyMapping.Category.MISC)
         );
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

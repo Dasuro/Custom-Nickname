@@ -45,14 +45,7 @@ public abstract class ScoreboardHudMixin {
         if (nick == null) return;
 
         PlayerTeam playerTeam = matched.getTeam();
-        MutableComponent replaced = NickDisplayBuilder.replaceInOriginalOrFallback(
-                original.copy(),
-                currentName,
-                nick,
-                playerTeam,
-                true,
-                true
-        );
+        MutableComponent replaced = NickDisplayBuilder.replaceInOriginalOrFallback(original.copy(), currentName, nick, playerTeam, true, true);
 
         cir.setReturnValue(replaced);
     }

@@ -70,27 +70,13 @@ public class EditEntryScreen extends Screen {
         int w = this.width - 40;
         int y = 40;
 
-        usernameField = new EditBox(
-                this.font,
-                x,
-                y,
-                w,
-                20,
-                t("field.username")
-        );
+        usernameField = new EditBox(this.font, x, y, w, 20, t("field.username"));
         // Keep username length reasonable (matches typical MC constraints)
         usernameField.setMaxLength(16);
         usernameField.setValue(entry.username != null ? entry.username : "");
         this.addRenderableWidget(usernameField);
 
-        nicknameField = new EditBox(
-                this.font,
-                x,
-                y + 30,
-                w,
-                20,
-                t("field.nickname")
-        );
+        nicknameField = new EditBox(this.font, x, y + 30, w, 20, t("field.nickname"));
         // Allow long input (hex gradients can get very long)
         nicknameField.setMaxLength(4096);
         nicknameField.setValue(entry.nickname != null ? entry.nickname : "");
@@ -138,14 +124,7 @@ public class EditEntryScreen extends Screen {
                         .build()
         );
 
-        speedSlider = new AbstractSliderButton(
-                x + btnW + 10,
-                btnY + 30,
-                btnW,
-                20,
-                Component.empty(),
-                (entry.rainbowSpeed - 0.1f) / 4.9f
-        ) {
+        speedSlider = new AbstractSliderButton(x + btnW + 10, btnY + 30, btnW, 20, Component.empty(), (entry.rainbowSpeed - 0.1f) / 4.9f) {
             {
                 this.updateMessage();
             }
@@ -261,14 +240,7 @@ public class EditEntryScreen extends Screen {
 
         super.extractRenderState(context);
 
-        context.text(
-                this.font,
-                t("title"),
-                10,
-                10,
-                0xFFFFFF,
-                true
-        );
+        context.text(this.font, t("title"), 10, 10, 0xFFFFFF, true);
 
         // Preview with rainbow support
         if (previewY != -1) {
@@ -299,14 +271,7 @@ public class EditEntryScreen extends Screen {
                 // Background (inset by 1px on each side)
                 context.fill(boxX + 1, boxY + 1, boxRight - 1, boxBottom - 1, 0xFF111111);
 
-                context.text(
-                        this.font,
-                        t("preview_label"),
-                        boxX + 5,
-                        y,
-                        0xFFAAAAAA,
-                        true
-                );
+                context.text(this.font, t("preview_label"), boxX + 5, y, 0xFFAAAAAA, true);
 
                 int labelW = this.font.width(t("preview_label"));
                 int previewTextX = boxX + 5 + labelW;
@@ -318,14 +283,7 @@ public class EditEntryScreen extends Screen {
                     context.enableScissor(scissorLeft, boxY, scissorRight, boxBottom);
                 }
 
-                context.text(
-                        this.font,
-                        nickText,
-                        previewTextX,
-                        y,
-                        0xFFFFFFFF,
-                        true
-                );
+                context.text(this.font, nickText, previewTextX, y, 0xFFFFFFFF, true);
 
                 if (scissorRight > scissorLeft) {
                     context.disableScissor();

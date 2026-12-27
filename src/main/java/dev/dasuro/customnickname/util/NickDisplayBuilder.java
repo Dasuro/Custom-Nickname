@@ -20,17 +20,10 @@ public final class NickDisplayBuilder {
     private NickDisplayBuilder() {
     }
 
-    public static MutableComponent buildStyledBaseName(
-            String currentName,
-            Component styleSource,
-            PlayerTeam team
-    ) {
+    public static MutableComponent buildStyledBaseName(String currentName, Component styleSource, PlayerTeam team) {
         String safeName = currentName != null ? currentName : "";
 
-        MutableComponent styledName = extractStyledNameComponent(
-                styleSource,
-                safeName
-        );
+        MutableComponent styledName = extractStyledNameComponent(styleSource, safeName);
         if (styledName != null && !styledName.getString().isEmpty()) {
             return styledName;
         }
@@ -51,20 +44,11 @@ public final class NickDisplayBuilder {
         return Component.literal(safeName);
     }
 
-    public static MutableComponent buildDisplay(
-            NickEntry nick,
-            PlayerTeam team,
-            MutableComponent nickComponent
-    ) {
+    public static MutableComponent buildDisplay(NickEntry nick, PlayerTeam team, MutableComponent nickComponent) {
         return buildDisplay(nick, team, nickComponent, null);
     }
 
-    public static MutableComponent buildDisplay(
-            NickEntry nick,
-            PlayerTeam team,
-            MutableComponent nickComponent,
-            MutableComponent serverOriginalName
-    ) {
+    public static MutableComponent buildDisplay(NickEntry nick, PlayerTeam team, MutableComponent nickComponent, MutableComponent serverOriginalName) {
         MutableComponent full = Component.empty();
 
         if (team != null && nick.showPrefix) {
@@ -89,20 +73,9 @@ public final class NickDisplayBuilder {
         return full;
     }
 
-    public static MutableComponent replaceInOriginalOrFallback(
-            MutableComponent original,
-            String currentName,
-            NickEntry nick,
-            PlayerTeam team,
-            boolean keepOriginalWhenNameNotFound,
-            boolean strictHideAffixesWhenDisabled
-    ) {
+    public static MutableComponent replaceInOriginalOrFallback(MutableComponent original, String currentName, NickEntry nick, PlayerTeam team, boolean keepOriginalWhenNameNotFound, boolean strictHideAffixesWhenDisabled) {
         if (currentName == null || currentName.isBlank()) {
-            return buildDisplay(
-                    nick,
-                    team,
-                    ColorParser.buildNick(nick, Component.literal(""))
-            );
+            return buildDisplay(nick, team, ColorParser.buildNick(nick, Component.literal("")));
         }
 
         if (isAlreadyProcessed(original)) {
@@ -110,14 +83,7 @@ public final class NickDisplayBuilder {
         }
 
         boolean allowMissingTeamAffixesFallback = !keepOriginalWhenNameNotFound;
-        MutableComponent replaced = replaceInsideOriginal(
-                original,
-                currentName,
-                nick,
-                team,
-                allowMissingTeamAffixesFallback,
-                strictHideAffixesWhenDisabled
-        );
+        MutableComponent replaced = replaceInsideOriginal(original, currentName, nick, team, allowMissingTeamAffixesFallback, strictHideAffixesWhenDisabled);
         if (replaced != null) {
             return replaced;
         }
@@ -125,38 +91,20 @@ public final class NickDisplayBuilder {
         if (keepOriginalWhenNameNotFound && original != null) {
             if (strictHideAffixesWhenDisabled
                     && (!nick.showPrefix || !nick.showSuffix)) {
-                MutableComponent baseName = buildStyledBaseName(
-                        currentName,
-                        original,
-                        team
-                );
-                MutableComponent nickComponent = ColorParser.buildNick(
-                        nick,
-                        baseName
-                );
+                MutableComponent baseName = buildStyledBaseName(currentName, original, team);
+                MutableComponent nickComponent = ColorParser.buildNick(nick, baseName);
                 return buildDisplay(nick, team, nickComponent, baseName);
             }
             return original;
         }
 
-        MutableComponent baseName = buildStyledBaseName(
-                currentName,
-                original,
-                team
-        );
+        MutableComponent baseName = buildStyledBaseName(currentName, original, team);
         MutableComponent nickComponent = ColorParser.buildNick(nick, baseName);
 
         return buildDisplay(nick, team, nickComponent, baseName);
     }
 
-    private static MutableComponent replaceInsideOriginal(
-            MutableComponent original,
-            String currentName,
-            NickEntry nick,
-            PlayerTeam team,
-            boolean allowMissingTeamAffixesFallback,
-            boolean strictHideAffixesWhenDisabled
-    ) {
+    private static MutableComponent replaceInsideOriginal(MutableComponent original, String currentName, NickEntry nick, PlayerTeam team, boolean allowMissingTeamAffixesFallback, boolean strictHideAffixesWhenDisabled) {
         if (original == null || currentName == null || currentName.isBlank()) {
             return null;
         }
@@ -209,9 +157,7 @@ public final class NickDisplayBuilder {
             if (!nonPrefix.isEmpty()) {
                 int nonPrefixStart = start - nonPrefix.length();
                 if (nonPrefixStart >= 0) {
-                    result.append(
-                            reconstructRange(segments, nonPrefixStart, start)
-                    );
+                    result.append(reconstructRange(segments, nonPrefixStart, start));
                 }
             }
         }
@@ -323,11 +269,7 @@ public final class NickDisplayBuilder {
         flattenText(text, Style.EMPTY, out);
     }
 
-    private static void flattenText(
-            Component text,
-            Style inheritedStyle,
-            List<StyledSegment> out
-    ) {
+    private static void flattenText(Component text, Style inheritedStyle, List<StyledSegment> out) {
         if (text == null) return;
 
         Style effectiveStyle = resolveStyle(inheritedStyle, text.getStyle());
@@ -368,11 +310,7 @@ public final class NickDisplayBuilder {
         return child.applyTo(parent);
     }
 
-    private static void appendFormattedLiteral(
-            String raw,
-            Style baseStyle,
-            List<StyledSegment> out
-    ) {
+    private static void appendFormattedLiteral(String raw, Style baseStyle, List<StyledSegment> out) {
         if (raw == null || raw.isEmpty()) return;
 
         Style current = baseStyle != null ? baseStyle : Style.EMPTY;
@@ -511,11 +449,7 @@ public final class NickDisplayBuilder {
         return reconstructRange(segments, start, start + currentName.length());
     }
 
-    private static MutableComponent reconstructRange(
-            List<StyledSegment> segments,
-            int start,
-            int end
-    ) {
+    private static MutableComponent reconstructRange(List<StyledSegment> segments, int start, int end) {
         MutableComponent result = Component.empty();
         int pos = 0;
 
@@ -565,12 +499,7 @@ public final class NickDisplayBuilder {
         return ColorParser.hasActualColorCodes(nick.nickname);
     }
 
-    public static void appendServerColorMarker(
-            MutableComponent out,
-            NickEntry nick,
-            Component serverOriginalName,
-            PlayerTeam team
-    ) {
+    public static void appendServerColorMarker(MutableComponent out, NickEntry nick, Component serverOriginalName, PlayerTeam team) {
         if (out == null || !shouldShowServerColorMarker(nick)) return;
 
         Integer color = null;

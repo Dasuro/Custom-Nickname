@@ -12,8 +12,7 @@ import java.nio.file.Paths;
 import java.util.*;
 
 public class NickConfig {
-    private static final Gson GSON =
-            new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static final String NICK_FILE_NAME = "customnickname.json";
 
