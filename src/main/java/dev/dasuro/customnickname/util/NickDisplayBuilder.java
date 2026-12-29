@@ -495,8 +495,9 @@ public final class NickDisplayBuilder {
         if (nick == null || !StorageConfig.isShowServerColorMarker()) {
             return false;
         }
-        if (nick.rainbow) return true;
-        return ColorParser.hasActualColorCodes(nick.nickname);
+        if (nick.rainbow || nick.hasEffect("grad")) return true;
+        return ColorParser.hasActualColorCodes(nick.nickname)
+                || ColorParser.hasColorfulEffectTag(nick.nickname);
     }
 
     public static void appendServerColorMarker(MutableComponent out, NickEntry nick, Component serverOriginalName, PlayerTeam team) {

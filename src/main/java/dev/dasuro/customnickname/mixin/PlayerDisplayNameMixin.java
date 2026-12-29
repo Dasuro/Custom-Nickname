@@ -25,6 +25,10 @@ public class PlayerDisplayNameMixin {
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
     private void customnickname$onGetDisplayName(CallbackInfoReturnable<Component> cir) {
         Player self = (Player) (Object) this;
+        // Only apply client-side so integrated-server chat packets keep the real
+        // player name and don't strip custom effects during network serialization.
+        if (self.level() == null || !self.level().isClientSide()) return;
+
         UUID uuid = self.getUUID();
         String currentName = self.getGameProfile().name();
 

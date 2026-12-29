@@ -6,7 +6,7 @@ A client-side Fabric mod that lets you assign custom nicknames to any player. Ni
 
 - **Custom Nicknames** — Set a personalized nickname for any player by username or UUID
 - **Color Code Support** — Use `&a` formatting codes and hex colors `&#FF0000` for colorful nicknames
-- **Rainbow Wave Effect** — Apply an animated rainbow wave to any nickname with adjustable speed
+- **Nickname Effects** — Apply and combine 14 animated effects: Rainbow, Gradient, Wave, Bounce, Shake, Wiggle, Fade, Pulse, Swing, Pendulum, Turbulence, Glitch, Neon, and Shadow. Configure effect speed, intensity, and gradient colors
 - **Team Prefix/Suffix Toggle** — Choose whether to show or hide scoreboard team prefixes and suffixes per player
 - **Nickname Indicator** — Optional ✎ indicator appended to nicknames so you can tell them apart from real names
 - **Server Color Marker** — Optional marker to indicate a users real username color in the nickname
@@ -36,4 +36,4 @@ If you have feature ideas or find any bugs, feel free to [open an issue](https:/
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE.txt).
+This project is licensed under the [MIT License](LICENSE.txt). Portions of the effect implementation are derived from [TextAnimator](https://github.com/Snownee/TextAnimator) and are licensed under the [Apache License 2.0](LICENSE-APACHE-2.0). The Apache-licensed portions are identified in their source files.

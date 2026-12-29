@@ -1,5 +1,6 @@
 package dev.dasuro.customnickname;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.dasuro.customnickname.config.NickConfig;
 import dev.dasuro.customnickname.config.NickEntry;
@@ -15,7 +16,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.sdl.SDLKeycode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,9 +38,7 @@ public class Customnickname implements ClientModInitializer {
         refreshAllKnownUsernamesAsync();
 
         // Register keybind
-        OPEN_MENU_KEY = KeyMappingHelper.registerKeyMapping(
-                new KeyMapping("key.customnickname.open_menu", SDLKeycode.SDLK_N, KeyMapping.Category.MISC)
-        );
+        OPEN_MENU_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.customnickname.open_menu", InputConstants.KEY_N, KeyMapping.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (OPEN_MENU_KEY == null) return;

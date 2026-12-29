@@ -11,13 +11,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
 import java.util.UUID;
-import java.util.Locale;
 
 public class EditEntryScreen extends Screen {
     private final Screen parent;
@@ -28,7 +26,6 @@ public class EditEntryScreen extends Screen {
     private EditBox usernameField;
     private EditBox nicknameField;
 
-    private AbstractSliderButton speedSlider;
     private int previewY = -1;
     private ErrorModal errorModal;
 
@@ -52,23 +49,14 @@ public class EditEntryScreen extends Screen {
         // Work on a copy so "Back" discards changes
         if (entry == null) {
             NickEntry original = NickConfig.get(uuid);
-            if (original == null) {
-                entry = new NickEntry();
-            } else {
-                entry = new NickEntry(
-                        original.username,
-                        original.nickname,
-                        original.showPrefix,
-                        original.showSuffix,
-                        original.rainbow,
-                        original.rainbowSpeed
-                );
-            }
+            entry = original == null ? new NickEntry() : original.copy();
+        } else {
+            entry.sanitize();
         }
 
         int x = 20;
         int w = this.width - 40;
-        int y = 40;
+        int y = 34;
 
         usernameField = new EditBox(this.font, x, y, w, 20, t("field.username"));
         // Keep username length reasonable (matches typical MC constraints)
@@ -76,13 +64,13 @@ public class EditEntryScreen extends Screen {
         usernameField.setValue(entry.username != null ? entry.username : "");
         this.addRenderableWidget(usernameField);
 
-        nicknameField = new EditBox(this.font, x, y + 30, w, 20, t("field.nickname"));
+        nicknameField = new EditBox(this.font, x, y + 26, w, 20, t("field.nickname"));
         // Allow long input (hex gradients can get very long)
         nicknameField.setMaxLength(4096);
         nicknameField.setValue(entry.nickname != null ? entry.nickname : "");
         this.addRenderableWidget(nicknameField);
 
-        int btnY = y + 60;
+        int btnY = y + 52;
         int btnW = (w - 10) / 2;
 
         this.addRenderableWidget(
@@ -109,51 +97,32 @@ public class EditEntryScreen extends Screen {
                         .build()
         );
 
+        int totalEffects = entry.getConfiguredEffectCount();
+        Component effectsBtnLabel = totalEffects > 0
+                ? t("button.effects_count", totalEffects)
+                : t("button.effects");
         this.addRenderableWidget(
                 Button.builder(
-                                toggleLabel("toggle.rainbow_wave", entry.rainbow),
+                                effectsBtnLabel,
                                 b -> {
-                                    entry.rainbow = !entry.rainbow;
-                                    b.setMessage(toggleLabel("toggle.rainbow_wave", entry.rainbow));
-                                    if (speedSlider != null) {
-                                        speedSlider.active = entry.rainbow;
-                                    }
+                                    entry.username = usernameField.getValue();
+                                    entry.nickname = nicknameField.getValue();
+                                    Minecraft.getInstance().gui.setScreen(new EffectsScreen(this, entry));
                                 }
                         )
-                        .bounds(x, btnY + 30, btnW, 20)
+                        .bounds(x, btnY + 26, w, 20)
+                        .tooltip(EffectsScreen.buildEffectsButtonTooltip(entry))
                         .build()
         );
-
-        speedSlider = new AbstractSliderButton(x + btnW + 10, btnY + 30, btnW, 20, Component.empty(), (entry.rainbowSpeed - 0.1f) / 4.9f) {
-            {
-                this.updateMessage();
-            }
-
-            @Override
-            protected void updateMessage() {
-                entry.rainbowSpeed = (float) (0.1f + this.value * 4.9f);
-                String speed = String.format(Locale.ROOT, "%.1f", entry.rainbowSpeed);
-                this.setMessage(t("rainbow_speed", speed));
-            }
-
-            @Override
-            protected void applyValue() {}
-        };
-
-        speedSlider.active = entry.rainbow;
-        this.addRenderableWidget(speedSlider);
 
         int btnW2 = 100;
         int gap2 = 10;
         int totalW2 = btnW2 * 2 + gap2;
         int startX2 = (this.width - totalW2) / 2;
-        int yBottom2 = this.height - 30;
+        int yBottom2 = this.height - 26;
 
-        // Preview directly under the rainbow row
-        // Rainbow bottom = btnY+30+20. Box top = previewY-5, so previewY-5 should be 10px below rainbow.
-        // => previewY = btnY + 30 + 20 + 10 + 5 = btnY + 65
-        int rawPreviewY = btnY + 65;
-        this.previewY = Math.min(rawPreviewY, yBottom2 - 30);
+        int rawPreviewY = btnY + 58;
+        this.previewY = Math.min(rawPreviewY, yBottom2 - 24);
 
         this.addRenderableWidget(
                 Button.builder(t("button.save"), b -> {
@@ -244,13 +213,9 @@ public class EditEntryScreen extends Screen {
 
         // Preview with rainbow support
         if (previewY != -1) {
-            NickEntry tmp = new NickEntry();
+            NickEntry tmp = entry.copy();
             tmp.username = usernameField.getValue();
             tmp.nickname = nicknameField.getValue();
-            tmp.showPrefix = entry.showPrefix;
-            tmp.showSuffix = entry.showSuffix;
-            tmp.rainbow = entry.rainbow;
-            tmp.rainbowSpeed = entry.rainbowSpeed;
 
             String username = tmp.username == null ? "" : tmp.username;
             String rawNick = tmp.nickname;

@@ -1,6 +1,12 @@
 package dev.dasuro.customnickname.util;
 
+import com.google.common.collect.ImmutableList;
 import dev.dasuro.customnickname.config.NickEntry;
+import dev.dasuro.customnickname.effect.Effect;
+import dev.dasuro.customnickname.effect.EffectFactory;
+import dev.dasuro.customnickname.effect.EffectParams;
+import dev.dasuro.customnickname.effect.EffectStyleAccess;
+import dev.dasuro.customnickname.effect.impl.RainbowEffect;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -9,14 +15,17 @@ import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class ColorParser {
 
-    private static final Pattern CODE_PATTERN = Pattern.compile(
-            "&#([0-9A-Fa-f]{6})|&([0-9a-fk-orA-FK-OR])"
+    /** Matches hex color codes, legacy & codes, and candidate <effect ...> / </effect> tags. */
+    private static final Pattern TOKEN_PATTERN = Pattern.compile(
+            "&#([0-9A-Fa-f]{6})|&([0-9a-fk-orA-FK-OR])|<(/?)([^<>]+)>"
     );
 
     /** Matches only actual color codes: hex &#RRGGBB or legacy &0-9, &a-f (no formatting codes). */
@@ -29,17 +38,19 @@ public class ColorParser {
             "&[k-orK-OR]"
     );
 
+    /** Matches candidate effect tags like {@code <wave a=2>} or {@code </wave>}. */
+    private static final Pattern TAG_PATTERN = Pattern.compile(
+            "<(/?)([^<>]+)>"
+    );
+
     /** Matches a trailing, incomplete hex color introducer that can happen while typing/pasting. */
     private static final Pattern TRAILING_INCOMPLETE_HEX = Pattern.compile(
             "&#[0-9A-Fa-f]{0,5}$"
     );
 
-    /** Number of characters for one full rainbow cycle. */
-    private static final double RAINBOW_WAVELENGTH = 20.0;
-
     /**
      * A single visible character together with its style.
-     * For rainbow parsing this style contains only formatting.
+     * For rainbow parsing this style contains only formatting and effects.
      * For extracted server text it contains the full effective style.
      */
     private record StyledChar(String character, Style style) {
@@ -51,20 +62,29 @@ public class ColorParser {
         String nickname = nick.nickname;
         if (nickname == null) nickname = "";
 
-        if (nick.rainbow) {
+        boolean useConfiguredColorEffect = nick.rainbow || nick.hasEffect("grad");
+        MutableComponent base;
+        if (useConfiguredColorEffect) {
             List<StyledChar> chars = parseToStyledChars(nickname);
-            return rainbowWave(chars, System.currentTimeMillis(), nick.rainbowSpeed);
+            base = buildFromStyledChars(chars);
+        } else if (hasActualColorCodes(nickname)) {
+            base = parse(nickname);
+        } else if (hasFormattingOnlyCodes(nickname) || hasEffectTags(nickname)) {
+            base = parseWithOriginalColor(nickname, serverOriginal);
+        } else {
+            base = applyOriginalStyle(nickname, serverOriginal);
         }
 
-        if (hasActualColorCodes(nickname)) {
-            return parse(nickname);
+        if (nick.hasAnyConfiguredEffect()) {
+            Effect colorEffect = buildConfiguredColorEffect(nick);
+            List<Effect> motionEffects = buildConfiguredMotionEffects(nick);
+
+            if (colorEffect != null || !motionEffects.isEmpty()) {
+                base = applyConfiguredEffects(base, colorEffect, motionEffects);
+            }
         }
 
-        if (hasFormattingOnlyCodes(nickname)) {
-            return parseWithOriginalColor(nickname, serverOriginal);
-        }
-
-        return applyOriginalStyle(nickname, serverOriginal);
+        return inheritNameInteraction(base, serverOriginal);
     }
 
     public static MutableComponent parse(String input) {
@@ -73,9 +93,10 @@ public class ColorParser {
         input = TRAILING_INCOMPLETE_HEX.matcher(input).replaceAll("");
 
         MutableComponent result = Component.empty();
-        Matcher matcher = CODE_PATTERN.matcher(input);
+        Matcher matcher = TOKEN_PATTERN.matcher(input);
         int lastEnd = 0;
         Style currentStyle = Style.EMPTY;
+        List<Effect> effectStack = new ArrayList<>();
 
         while (matcher.find()) {
             if (matcher.start() > lastEnd) {
@@ -88,9 +109,23 @@ public class ColorParser {
             if (matcher.group(1) != null) {
                 int rgb = Integer.parseInt(matcher.group(1), 16);
                 currentStyle = currentStyle.withColor(TextColor.fromRgb(rgb));
-            } else {
+            } else if (matcher.group(2) != null) {
                 char code = Character.toLowerCase(matcher.group(2).charAt(0));
                 currentStyle = applyLegacy(currentStyle, code);
+                if (code == 'r' && !effectStack.isEmpty()) {
+                    currentStyle = withEffects(currentStyle, ImmutableList.copyOf(effectStack));
+                }
+            } else {
+                boolean isClosing = "/".equals(matcher.group(3));
+                String tagContent = matcher.group(4);
+                if (handleEffectTag(isClosing, tagContent, effectStack)) {
+                    currentStyle = withEffects(currentStyle, ImmutableList.copyOf(effectStack));
+                } else {
+                    result.append(
+                            Component.literal(matcher.group(0))
+                                    .setStyle(currentStyle)
+                    );
+                }
             }
 
             lastEnd = matcher.end();
@@ -106,10 +141,42 @@ public class ColorParser {
         return result;
     }
 
+    private static MutableComponent inheritNameInteraction(
+            MutableComponent nickname,
+            Component originalName
+    ) {
+        Style source = null;
+
+        for (StyledChar character : extractStyledChars(originalName)) {
+            Style style = character.style();
+            if (style.getClickEvent() == null) {
+                continue;
+            }
+
+            if (source == null) {
+                source = style;
+            } else if (!source.getClickEvent().equals(style.getClickEvent())) {
+                // Do not turn different commands into one clickable area.
+                return nickname;
+            }
+        }
+
+        if (source == null) {
+            return nickname;
+        }
+
+        Style interaction = Style.EMPTY
+                .withClickEvent(source.getClickEvent())
+                .withHoverEvent(source.getHoverEvent())
+                .withInsertion(source.getInsertion());
+
+        return Component.empty().setStyle(interaction).append(nickname);
+    }
+
     /**
-     * Parses formatting codes from the nickname and returns one StyledChar per
-     * visible character. Color codes are ignored because rainbow or server-color
-     * fallback provides the color; formatting codes are preserved.
+     * Parses formatting codes and inline effect tags from the nickname and returns one
+     * StyledChar per visible character. Color codes are ignored because rainbow or
+     * server-color fallback provides the color; formatting codes and effects are preserved.
      */
     private static List<StyledChar> parseToStyledChars(String input) {
         List<StyledChar> result = new ArrayList<>();
@@ -117,21 +184,32 @@ public class ColorParser {
 
         input = TRAILING_INCOMPLETE_HEX.matcher(input).replaceAll("");
 
-        Matcher matcher = CODE_PATTERN.matcher(input);
+        Matcher matcher = TOKEN_PATTERN.matcher(input);
         int lastEnd = 0;
         Style formatting = Style.EMPTY;
+        List<Effect> effectStack = new ArrayList<>();
 
         while (matcher.find()) {
             if (matcher.start() > lastEnd) {
                 appendCodePointChars(input.substring(lastEnd, matcher.start()), formatting, result);
             }
 
-            if (matcher.group(1) == null) {
+            if (matcher.group(1) != null) {
+                // Hex color ignored here (provided by rainbow or server original).
+            } else if (matcher.group(2) != null) {
                 char code = Character.toLowerCase(matcher.group(2).charAt(0));
                 if (code == 'r') {
-                    formatting = Style.EMPTY;
+                    formatting = withEffects(Style.EMPTY, ImmutableList.copyOf(effectStack));
                 } else if (isFormattingCode(code)) {
                     formatting = applyFormattingOnly(formatting, code);
+                }
+            } else {
+                boolean isClosing = "/".equals(matcher.group(3));
+                String tagContent = matcher.group(4);
+                if (handleEffectTag(isClosing, tagContent, effectStack)) {
+                    formatting = withEffects(formatting, ImmutableList.copyOf(effectStack));
+                } else {
+                    appendCodePointChars(matcher.group(0), formatting, result);
                 }
             }
 
@@ -145,31 +223,164 @@ public class ColorParser {
         return result;
     }
 
-    /**
-     * Builds a rainbow-wave text from pre-parsed styled characters.
-     * Each character keeps its formatting but gets its color from the rainbow.
-     */
-    private static MutableComponent rainbowWave(List<StyledChar> chars, long timeMs, float speed) {
+    private static MutableComponent buildFromStyledChars(List<StyledChar> chars) {
         MutableComponent result = Component.empty();
         if (chars == null || chars.isEmpty()) return result;
 
-        int len = chars.size();
-        double offset = -(timeMs / 1000.0) * speed * 0.25;
-
-        for (int i = 0; i < len; i++) {
-            double hue = (i / RAINBOW_WAVELENGTH + offset) % 1.0;
-            if (hue < 0) hue += 1.0;
-
-            int rgb = java.awt.Color.HSBtoRGB((float) hue, 1.0f, 1.0f)
-                    & 0xFFFFFF;
-
-            StyledChar sc = chars.get(i);
-            Style style = sc.style().withColor(TextColor.fromRgb(rgb));
-
+        for (StyledChar sc : chars) {
+            Style style = sc.style() != null ? sc.style() : Style.EMPTY;
             result.append(Component.literal(sc.character()).setStyle(style));
         }
 
         return result;
+    }
+
+    private static Effect buildConfiguredColorEffect(NickEntry nick) {
+        if (nick.rainbow) {
+            float speed = nick.rainbowSpeed > 0.0f ? nick.rainbowSpeed : 1.0f;
+            return RainbowEffect.legacyWave(speed);
+        }
+        if (nick.hasEffect("grad")) {
+            float speed = nick.effectSpeed > 0.0f ? nick.effectSpeed : 1.0f;
+            String from = NickEntry.normalizeHex(nick.gradientFrom, NickEntry.DEFAULT_GRADIENT_FROM);
+            String to = NickEntry.normalizeHex(nick.gradientTo, NickEntry.DEFAULT_GRADIENT_TO);
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("from", from);
+            params.put("to", to);
+            params.put("hue", Boolean.TRUE);
+            params.put("f", (double) (speed * 0.5f));
+            params.put("sp", 16.0);
+            return EffectFactory.create("grad", new EffectParams(params));
+        }
+        return null;
+    }
+
+    private static List<Effect> buildConfiguredMotionEffects(NickEntry nick) {
+        if (nick.effects == null || nick.effects.isEmpty()) {
+            return List.of();
+        }
+        float speed = nick.effectSpeed > 0.0f ? nick.effectSpeed : 1.0f;
+        float intensity = nick.effectIntensity > 0.0f ? nick.effectIntensity : 1.0f;
+        List<Effect> result = new ArrayList<>(nick.effects.size());
+
+        for (String rawName : nick.effects) {
+            String name = EffectFactory.resolveCanonicalName(rawName);
+            if (name == null || "rainb".equals(name) || "grad".equals(name)) {
+                continue;
+            }
+            result.add(createConfiguredEffect(name, speed, intensity));
+        }
+        return result;
+    }
+
+    private static Effect createConfiguredEffect(String canonicalName, float speed, float intensity) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        switch (canonicalName) {
+            case "wave", "bounce" -> {
+                p.put("a", (double) intensity);
+                p.put("f", (double) speed);
+                p.put("w", 1.0);
+            }
+            case "shake", "turb" -> {
+                p.put("a", (double) intensity);
+                p.put("f", (double) speed);
+            }
+            case "wiggle" -> {
+                p.put("a", (double) intensity);
+                p.put("f", (double) speed);
+                p.put("w", 1.0);
+            }
+            case "fade" -> {
+                p.put("a", (double) Math.clamp(1.0f - 0.7f * intensity, 0.05f, 0.9f));
+                p.put("f", (double) speed);
+                p.put("w", 0.3);
+            }
+            case "pulse" -> {
+                p.put("base", (double) Math.clamp(1.0f - 0.25f * intensity, 0.2f, 0.9f));
+                p.put("a", (double) intensity);
+                p.put("f", (double) speed);
+                p.put("w", 0.3);
+            }
+            case "swing" -> {
+                p.put("a", (double) intensity);
+                p.put("f", (double) speed);
+                p.put("w", 0.4);
+            }
+            case "pend" -> {
+                p.put("f", (double) speed);
+                p.put("a", (double) (20.0f * intensity));
+                p.put("r", 0.0);
+            }
+            case "glitch" -> {
+                p.put("f", (double) speed);
+                p.put("j", (double) (0.015f * intensity));
+                p.put("b", (double) (0.003f * intensity));
+                p.put("s", (double) (0.08f * intensity));
+            }
+            case "neon" -> {
+                p.put("p", 8.0);
+                p.put("r", (double) Math.clamp(1.5f * intensity, 0.5f, 4.0f));
+                p.put("a", (double) Math.clamp(0.12f * intensity, 0.04f, 0.35f));
+            }
+            case "shadow" -> {
+                p.put("x", (double) (0.5f * intensity));
+                p.put("y", (double) (0.5f * intensity));
+                p.put("c", "000000");
+                p.put("a", 0.9);
+            }
+            default -> {
+            }
+        }
+        return EffectFactory.create(canonicalName, new EffectParams(p));
+    }
+
+    private static MutableComponent applyConfiguredEffects(
+            MutableComponent component,
+            Effect colorEffect,
+            List<Effect> motionEffects
+    ) {
+        Style baseStyle = component.getStyle() != null ? component.getStyle() : Style.EMPTY;
+        boolean hasOwnText = component.getContents() instanceof PlainTextContents plain && !plain.text().isEmpty();
+        Style targetStyle = hasOwnText ? mergeConfiguredEffects(baseStyle, colorEffect, motionEffects) : baseStyle;
+
+        MutableComponent rebuilt = component.plainCopy().setStyle(targetStyle);
+        for (Component sibling : component.getSiblings()) {
+            MutableComponent mutableSibling = sibling instanceof MutableComponent m ? m : sibling.copy();
+            rebuilt.append(applyConfiguredEffects(mutableSibling, colorEffect, motionEffects));
+        }
+        return rebuilt;
+    }
+
+    private static Style mergeConfiguredEffects(Style style, Effect colorEffect, List<Effect> motionEffects) {
+        ImmutableList<Effect> existing = EffectStyleAccess.of(style).customnickname$getEffects();
+        ImmutableList.Builder<Effect> builder = ImmutableList.builder();
+        boolean changed = false;
+
+        if (colorEffect != null && !hasColorfulEffect(existing)) {
+            builder.add(colorEffect);
+            changed = true;
+        }
+        for (Effect motion : motionEffects) {
+            if (!containsEffectNamed(existing, motion.getName())) {
+                builder.add(motion);
+                changed = true;
+            }
+        }
+
+        if (!changed) {
+            return style;
+        }
+        builder.addAll(existing);
+        return withEffects(style, builder.build());
+    }
+
+    private static boolean containsEffectNamed(ImmutableList<Effect> effects, String canonicalName) {
+        for (Effect effect : effects) {
+            if (effect.getName().equals(canonicalName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static MutableComponent applyOriginalStyle(String newText, MutableComponent original) {
@@ -197,15 +408,45 @@ public class ColorParser {
         return ACTUAL_COLOR_PATTERN.matcher(input).find();
     }
 
-    /** Returns true if the input contains formatting-only codes (l, o, n, m, k, r) but no actual colors. */
+    /** Returns true if the input contains formatting-only codes (l, o, n, m, k, r). */
     public static boolean hasFormattingOnlyCodes(String input) {
         if (input == null || input.isEmpty()) return false;
         return FORMATTING_ONLY_PATTERN.matcher(input).find();
     }
 
+    /** Returns true if the input contains at least one valid inline effect tag (e.g. {@code <wave>}). */
+    public static boolean hasEffectTags(String input) {
+        if (input == null || input.indexOf('<') < 0) return false;
+        Matcher matcher = TAG_PATTERN.matcher(input);
+        while (matcher.find()) {
+            boolean isClosing = "/".equals(matcher.group(1));
+            if (isValidEffectTag(isClosing, matcher.group(2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true if the input contains a colorful inline effect tag (e.g. {@code <rainb>} or {@code <grad>}). */
+    public static boolean hasColorfulEffectTag(String input) {
+        if (input == null || input.indexOf('<') < 0) return false;
+        Matcher matcher = TAG_PATTERN.matcher(input);
+        while (matcher.find()) {
+            if ("/".equals(matcher.group(1))) continue;
+            try {
+                Effect effect = Effect.create(matcher.group(2));
+                if (effect.isColorful()) {
+                    return true;
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return false;
+    }
+
     /**
-     * Parses formatting codes (&l, &o, ...) from the nickname, but keeps the
-     * server color / gradient from the original player name.
+     * Parses formatting codes (&l, &o, ...) and inline effect tags (<wave>, <neon>, ...)
+     * from the nickname, while keeping the server color / gradient from the original player name.
      */
     public static MutableComponent parseWithOriginalColor(
             String input,
@@ -238,10 +479,89 @@ public class ColorParser {
 
     public static String strip(String input) {
         if (input == null || input.isEmpty()) return "";
-        return input.replaceAll(
+
+        String stripped = input.replaceAll(
                 "&#[0-9A-Fa-f]{6}|&[0-9a-fk-orA-FK-OR]",
                 ""
         );
+
+        if (stripped.indexOf('<') < 0) {
+            return stripped;
+        }
+
+        Matcher matcher = TAG_PATTERN.matcher(stripped);
+        StringBuilder sb = null;
+        int lastEnd = 0;
+        while (matcher.find()) {
+            boolean isClosing = "/".equals(matcher.group(1));
+            if (isValidEffectTag(isClosing, matcher.group(2))) {
+                if (sb == null) {
+                    sb = new StringBuilder(stripped.length());
+                }
+                sb.append(stripped, lastEnd, matcher.start());
+                lastEnd = matcher.end();
+            }
+        }
+        if (sb == null) {
+            return stripped;
+        }
+        sb.append(stripped, lastEnd, stripped.length());
+        return sb.toString();
+    }
+
+    private static boolean handleEffectTag(boolean isClosing, String tagContent, List<Effect> stack) {
+        if (tagContent == null) return false;
+        String trimmed = tagContent.trim();
+        if (trimmed.isEmpty()) return false;
+
+        if (isClosing) {
+            String canonical = EffectFactory.resolveCanonicalName(trimmed);
+            if (canonical == null) return false;
+            for (int i = stack.size() - 1; i >= 0; i--) {
+                if (stack.get(i).getName().equals(canonical)) {
+                    stack.remove(i);
+                    break;
+                }
+            }
+            return true;
+        }
+
+        try {
+            Effect effect = Effect.create(trimmed);
+            stack.add(effect);
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isValidEffectTag(boolean isClosing, String tagContent) {
+        if (tagContent == null) return false;
+        String trimmed = tagContent.trim();
+        if (trimmed.isEmpty()) return false;
+        if (isClosing) {
+            return EffectFactory.isKnownType(trimmed);
+        }
+        try {
+            Effect.create(trimmed);
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private static Style withEffects(Style base, ImmutableList<Effect> effects) {
+        Style safeBase = base != null ? base : Style.EMPTY;
+        return EffectStyleAccess.of(safeBase).customnickname$withEffects(effects);
+    }
+
+    private static boolean hasColorfulEffect(ImmutableList<Effect> effects) {
+        for (Effect effect : effects) {
+            if (effect.isColorful()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<StyledChar> extractStyledChars(Component text) {
@@ -457,6 +777,11 @@ public class ColorParser {
         }
         if (Boolean.TRUE.equals(formattingOnly.isObfuscated())) {
             result = result.withObfuscated(true);
+        }
+
+        ImmutableList<Effect> effects = EffectStyleAccess.of(formattingOnly).customnickname$getEffects();
+        if (!effects.isEmpty()) {
+            result = withEffects(result, effects);
         }
 
         return result;

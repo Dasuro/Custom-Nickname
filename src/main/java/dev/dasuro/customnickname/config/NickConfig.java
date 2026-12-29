@@ -75,6 +75,11 @@ public class NickConfig {
             Type type = new TypeToken<Map<String, NickEntry>>() {}.getType();
             Map<String, NickEntry> loaded = GSON.fromJson(r, type);
             nicks = loaded != null ? loaded : new HashMap<>();
+            for (NickEntry entry : nicks.values()) {
+                if (entry != null) {
+                    entry.sanitize();
+                }
+            }
         } catch (Exception e) {
             nicks = new HashMap<>();
         }
@@ -93,6 +98,9 @@ public class NickConfig {
     }
 
     public static void set(UUID uuid, NickEntry entry) {
+        if (entry != null) {
+            entry.sanitize();
+        }
         nicks.put(uuid.toString(), entry);
         save();
     }

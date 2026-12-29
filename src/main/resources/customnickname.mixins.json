@@ -10,7 +10,12 @@
     "PlayerDisplayNameMixin",
     "EntityRendererMixin",
     "ChatComponentMixin",
-    "ScoreboardHudMixin"
+    "ScoreboardHudMixin",
+    "StyleMixin",
+    "StyleAccessor",
+    "FontAccess",
+    "BakedSheetGlyphMixin",
+    "PreparedTextBuilderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

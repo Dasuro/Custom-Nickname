@@ -334,16 +334,39 @@ public class ChatComponentMixin {
 
     @Unique
     private MutableComponent replacePlayerNameArgumentIfExact(Component tArg, Style inheritedStyle) {
-        if (customnickname$containsOwnMarkers(tArg)) {
-            return asMutable(tArg);
-        }
+        boolean hasMarkers = customnickname$containsOwnMarkers(tArg);
+        boolean hasEffects = customnickname$hasEffects(tArg);
 
         UUID senderUuid = extractEntityUuid(tArg);
         if (senderUuid != null) {
             NickEntry entry = NickConfig.get(senderUuid);
             if (entry != null) {
+                boolean needsEffects = !hasEffects
+                        && (entry.hasAnyConfiguredEffect() || ColorParser.hasEffectTags(entry.nickname));
+                if (hasMarkers && !needsEffects) {
+                    return asMutable(tArg);
+                }
                 return replaceExactSenderComponent(tArg, entry);
             }
+            return asMutable(tArg);
+        }
+
+        // Also match via insertion / SuggestCommand("/tell <name> ") in case
+        // a sender component was already renamed without a ShowEntity hover.
+        String stylePlayerName = extractSenderNameFromStyle(tArg);
+        if (stylePlayerName != null) {
+            NickEntry byStyleName = resolveNickByOnlineName(stylePlayerName);
+            if (byStyleName != null) {
+                boolean needsEffects = !hasEffects
+                        && (byStyleName.hasAnyConfiguredEffect() || ColorParser.hasEffectTags(byStyleName.nickname));
+                if (hasMarkers && !needsEffects) {
+                    return asMutable(tArg);
+                }
+                return replaceExactSenderComponent(tArg, byStyleName);
+            }
+        }
+
+        if (hasMarkers) {
             return asMutable(tArg);
         }
 
@@ -478,8 +501,7 @@ public class ChatComponentMixin {
          * “Dasuro” within the old component tree.
          */
         if (currentName != null && !currentName.isBlank()) {
-            MutableComponent originalName = Component.literal(currentName)
-                    .setStyle(original.getStyle());
+            MutableComponent originalName = original.copy();
 
             MutableComponent nick = ColorParser.buildNick(entry, originalName);
             NickDisplayBuilder.appendServerColorMarker(nick, entry, originalName, null);
@@ -547,10 +569,10 @@ public class ChatComponentMixin {
          * server gradient and their colors. ColorParser can retrieve these colors using
          * extractStyledChars(...) and scale them to fit the nickname.
          */
-        MutableComponent serverOriginalName = original.copy();;
+        MutableComponent serverOriginalName = original.copy();
 
-        if (serverOriginalName.getStyle().equals(Style.EMPTY)) {
-            serverOriginalName.setStyle(effectiveStyle);
+        if (serverOriginalName.getStyle().getColor() == null) {
+            serverOriginalName.setStyle(resolveStyle(effectiveStyle, serverOriginalName.getStyle()));
         }
 
         MutableComponent nick = ColorParser.buildNick(entry, serverOriginalName);
@@ -706,6 +728,40 @@ public class ChatComponentMixin {
 
         for (Component sibling : text.getSiblings()) {
             UUID found = extractEntityUuid(sibling);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    @Unique
+    private String extractSenderNameFromStyle(Component text) {
+        if (text == null) return null;
+        Style style = text.getStyle();
+        if (style != null) {
+            String insertion = style.getInsertion();
+            if (insertion != null && !insertion.isBlank()) {
+                String normalized = normalizePossiblePlayerName(insertion);
+                if (normalized != null) return normalized;
+            }
+            if (style.getClickEvent() instanceof net.minecraft.network.chat.ClickEvent.SuggestCommand suggest) {
+                String cmd = suggest.command();
+                if (cmd != null) {
+                    String trimmed = cmd.trim();
+                    if (trimmed.startsWith("/tell ") || trimmed.startsWith("/msg ") || trimmed.startsWith("/w ")) {
+                        int sp = trimmed.indexOf(' ');
+                        if (sp >= 0 && sp + 1 < trimmed.length()) {
+                            String candidate = trimmed.substring(sp + 1).trim();
+                            int nextSp = candidate.indexOf(' ');
+                            if (nextSp > 0) candidate = candidate.substring(0, nextSp);
+                            String normalized = normalizePossiblePlayerName(candidate);
+                            if (normalized != null) return normalized;
+                        }
+                    }
+                }
+            }
+        }
+        for (Component sibling : text.getSiblings()) {
+            String found = extractSenderNameFromStyle(sibling);
             if (found != null) return found;
         }
         return null;
@@ -885,7 +941,26 @@ public class ChatComponentMixin {
 
     @Unique
     private boolean customnickname$containsOwnMarkers(Component text) {
-        return text != null && customnickname$containsOwnMarkers(text.getString());
+        if (text == null) return false;
+        return customnickname$containsOwnMarkers(text.getString())
+                || customnickname$hasEffects(text);
+    }
+
+    @Unique
+    private boolean customnickname$hasEffects(Component text) {
+        if (text == null) return false;
+        Style style = text.getStyle();
+        if (style != null
+                && !dev.dasuro.customnickname.effect.EffectStyleAccess.of(style)
+                        .customnickname$getEffects().isEmpty()) {
+            return true;
+        }
+        for (Component sibling : text.getSiblings()) {
+            if (customnickname$hasEffects(sibling)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Unique

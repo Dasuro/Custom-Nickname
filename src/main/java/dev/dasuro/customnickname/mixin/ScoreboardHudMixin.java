@@ -25,6 +25,12 @@ public abstract class ScoreboardHudMixin {
     private static void customnickname$replaceTeamFormattedName(
             CallbackInfoReturnable<Component> cir
     ) {
+        // Only run on the client thread. In singleplayer, ServerPlayer.getDisplayName()
+        // calls formatNameForTeam on the integrated server thread; replacing there sends
+        // the already-renamed component over Netty which strips custom text effects.
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || !client.isSameThread()) return;
+
         Component originalReturn = cir.getReturnValue();
         MutableComponent original = originalReturn == null ? null : originalReturn.copy();
         if (original == null) return;

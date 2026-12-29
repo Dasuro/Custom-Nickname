@@ -15,7 +15,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -27,7 +26,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Locale;
 
 public class CustomNickConfigScreen extends Screen {
     private enum Tab {
@@ -42,13 +40,8 @@ public class CustomNickConfigScreen extends Screen {
     private EditBox addUsername;
     private EditBox addNickname;
 
-    private boolean addShowPrefix = true;
-    private boolean addShowSuffix = true;
-    private boolean addRainbowWave = false;
-    private float addRainbowSpeed = 1.0f;
+    private final NickEntry addDraft = new NickEntry();
 
-
-    private AbstractSliderButton rainbowSpeedSlider;
     private int addPreviewY = -1;
 
 
@@ -145,6 +138,8 @@ public class CustomNickConfigScreen extends Screen {
     }
 
     private void initAdd(int top) {
+        addDraft.sanitize();
+
         int x = 20;
         int w = this.width - 40;
 
@@ -159,22 +154,26 @@ public class CustomNickConfigScreen extends Screen {
         addUsername.setHint(t("placeholder.username"));
         // Keep username length reasonable (matches typical MC constraints)
         addUsername.setMaxLength(16);
+        addUsername.setValue(addDraft.username != null ? addDraft.username : "");
+        addUsername.setResponder(val -> addDraft.username = val);
         this.addRenderableWidget(addUsername);
 
-        addNickname = new EditBox(this.font, x, top + 30, w, 20, t("field.nickname"));
+        addNickname = new EditBox(this.font, x, top + 26, w, 20, t("field.nickname"));
         addNickname.setHint(t("placeholder.nickname"));
         addNickname.setMaxLength(4096);
+        addNickname.setValue(addDraft.nickname != null ? addDraft.nickname : "");
+        addNickname.setResponder(val -> addDraft.nickname = val);
         this.addRenderableWidget(addNickname);
 
-        int btnY = top + 60;
+        int btnY = top + 52;
         int btnW = (w - 10) / 2;
 
         this.addRenderableWidget(
                 Button.builder(
-                                toggleLabel("toggle.show_prefix", addShowPrefix),
+                                toggleLabel("toggle.show_prefix", addDraft.showPrefix),
                                 b -> {
-                                    addShowPrefix = !addShowPrefix;
-                                    b.setMessage(toggleLabel("toggle.show_prefix", addShowPrefix));
+                                    addDraft.showPrefix = !addDraft.showPrefix;
+                                    b.setMessage(toggleLabel("toggle.show_prefix", addDraft.showPrefix));
                                 }
                         )
                         .bounds(x, btnY, btnW, 20)
@@ -183,61 +182,42 @@ public class CustomNickConfigScreen extends Screen {
 
         this.addRenderableWidget(
                 Button.builder(
-                                toggleLabel("toggle.show_suffix", addShowSuffix),
+                                toggleLabel("toggle.show_suffix", addDraft.showSuffix),
                                 b -> {
-                                    addShowSuffix = !addShowSuffix;
-                                    b.setMessage(toggleLabel("toggle.show_suffix", addShowSuffix));
+                                    addDraft.showSuffix = !addDraft.showSuffix;
+                                    b.setMessage(toggleLabel("toggle.show_suffix", addDraft.showSuffix));
                                 }
                         )
                         .bounds(x + btnW + 10, btnY, btnW, 20)
                         .build()
         );
 
+        int totalEffects = addDraft.getConfiguredEffectCount();
+        Component effectsBtnLabel = totalEffects > 0
+                ? t("button.effects_count", totalEffects)
+                : t("button.effects");
         this.addRenderableWidget(
                 Button.builder(
-                                toggleLabel("toggle.rainbow_wave", addRainbowWave),
+                                effectsBtnLabel,
                                 b -> {
-                                    addRainbowWave = !addRainbowWave;
-                                    b.setMessage(toggleLabel("toggle.rainbow_wave", addRainbowWave));
-                                    if (rainbowSpeedSlider != null) {
-                                        rainbowSpeedSlider.active = addRainbowWave;
-                                    }
+                                    addDraft.username = addUsername.getValue();
+                                    addDraft.nickname = addNickname.getValue();
+                                    Minecraft.getInstance().gui.setScreen(new EffectsScreen(this, addDraft));
                                 }
                         )
-                        .bounds(x, btnY + 30, btnW, 20)
+                        .bounds(x, btnY + 26, w, 20)
+                        .tooltip(EffectsScreen.buildEffectsButtonTooltip(addDraft))
                         .build()
         );
-
-        this.rainbowSpeedSlider = new AbstractSliderButton(x + btnW + 10, btnY + 30, btnW, 20, Component.empty(), (addRainbowSpeed - 0.1f) / 4.9f) {
-            {
-                this.updateMessage();
-            }
-
-            @Override
-            protected void updateMessage() {
-                addRainbowSpeed = (float) (0.1f + this.value * 4.9f);
-                String speed = String.format(Locale.ROOT, "%.1f", addRainbowSpeed);
-                this.setMessage(t("rainbow_speed", speed));
-            }
-
-            @Override
-            protected void applyValue() {}
-        };
-
-        this.rainbowSpeedSlider.active = addRainbowWave;
-        this.addRenderableWidget(this.rainbowSpeedSlider);
 
         int btnW2 = 100;
         int gap2 = 10;
         int totalW2 = btnW2 * 2 + gap2;
         int startX2 = (w - totalW2) / 2 + x;
-        int yBottom2 = this.height - 30;
+        int yBottom2 = this.height - 26;
 
-        // Preview directly under the rainbow row
-        // Rainbow bottom = btnY+30+20. Box top = previewY-5, so previewY-5 should be 10px below rainbow.
-        // => previewY = btnY + 30 + 20 + 10 + 5 = btnY + 65
-        int rawPreviewY = btnY + 65;
-        this.addPreviewY = Math.min(rawPreviewY, yBottom2 - 30);
+        int rawPreviewY = btnY + 58;
+        this.addPreviewY = Math.min(rawPreviewY, yBottom2 - 24);
 
         this.addRenderableWidget(
                 Button.builder(t("button.save"), b -> saveAdd())
@@ -275,13 +255,9 @@ public class CustomNickConfigScreen extends Screen {
             return;
         }
 
-        NickEntry entry = new NickEntry();
+        NickEntry entry = addDraft.copy();
         entry.username = name;
         entry.nickname = nick;
-        entry.showPrefix = addShowPrefix;
-        entry.showSuffix = addShowSuffix;
-        entry.rainbow = addRainbowWave;
-        entry.rainbowSpeed = addRainbowSpeed;
 
         UUID online = findOnlineUuid(name);
         if (online != null) {
@@ -313,10 +289,12 @@ public class CustomNickConfigScreen extends Screen {
 
     private void resetAddForm() {
         // Reset form state
-        addShowPrefix = true;
-        addShowSuffix = true;
-        addRainbowWave = false;
-        addRainbowSpeed = 1.0f;
+        addDraft.username = "";
+        addDraft.nickname = "";
+        addDraft.showPrefix = true;
+        addDraft.showSuffix = true;
+        addDraft.rainbowSpeed = 1.0f;
+        addDraft.clearEffects();
 
         if (addUsername != null) addUsername.setValue("");
         if (addNickname != null) addNickname.setValue("");
@@ -535,13 +513,9 @@ public class CustomNickConfigScreen extends Screen {
         }
 
         if (tab == Tab.ADD && addPreviewY != -1) {
-            NickEntry tmp = new NickEntry();
+            NickEntry tmp = addDraft.copy();
             tmp.username = addUsername != null ? addUsername.getValue() : "";
             tmp.nickname = addNickname != null ? addNickname.getValue() : "";
-            tmp.showPrefix = addShowPrefix;
-            tmp.showSuffix = addShowSuffix;
-            tmp.rainbow = addRainbowWave;
-            tmp.rainbowSpeed = addRainbowSpeed;
 
             String username = tmp.username == null ? "" : tmp.username;
             String rawNick = tmp.nickname;
