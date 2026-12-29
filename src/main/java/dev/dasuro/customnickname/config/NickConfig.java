@@ -63,11 +63,17 @@ public class NickConfig {
 
     // Key = uuid.toString()
     private static Map<String, NickEntry> nicks = new HashMap<>();
+    private static int version = 0;
+
+    public static int getVersion() {
+        return version;
+    }
 
     public static void load() {
         File configFile = getConfigFile();
         if (!configFile.exists()) {
             nicks = new HashMap<>();
+            version++;
             return;
         }
 
@@ -83,6 +89,7 @@ public class NickConfig {
         } catch (Exception e) {
             nicks = new HashMap<>();
         }
+        version++;
     }
 
     public static void save() {
@@ -102,11 +109,13 @@ public class NickConfig {
             entry.sanitize();
         }
         nicks.put(uuid.toString(), entry);
+        version++;
         save();
     }
 
     public static void remove(UUID uuid) {
         nicks.remove(uuid.toString());
+        version++;
         save();
     }
 

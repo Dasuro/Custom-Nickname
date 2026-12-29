@@ -2,6 +2,7 @@ package dev.dasuro.customnickname.mixin;
 
 import dev.dasuro.customnickname.config.NickConfig;
 import dev.dasuro.customnickname.config.NickEntry;
+import dev.dasuro.customnickname.config.StorageConfig;
 import dev.dasuro.customnickname.util.NickDisplayBuilder;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
@@ -36,11 +37,20 @@ public class PlayerInfoMixin {
         // Auto-update stored username if the player renamed
         NickConfig.updateUsernameIfChanged(uuid, currentName);
 
-        NickEntry nick = NickConfig.get(uuid);
-        if (nick == null) return;
-
         PlayerTeam team = self.getTeam();
         MutableComponent original = cir.getReturnValue() != null ? cir.getReturnValue().copy() : null;
+
+        NickEntry nick = NickConfig.get(uuid);
+        if (nick == null) {
+            if (StorageConfig.isTabTextFallback() && original != null) {
+                MutableComponent fallback = NickDisplayBuilder.replaceConfiguredNamesInComponent(original, team);
+                if (fallback != null) {
+                    cir.setReturnValue(fallback);
+                }
+            }
+            return;
+        }
+
         cir.setReturnValue(NickDisplayBuilder.replaceInOriginalOrFallback(original, currentName, nick, team, true, true));
     }
 }

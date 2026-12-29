@@ -2,6 +2,7 @@ package dev.dasuro.customnickname.mixin;
 
 import dev.dasuro.customnickname.config.NickConfig;
 import dev.dasuro.customnickname.config.NickEntry;
+import dev.dasuro.customnickname.config.StorageConfig;
 import dev.dasuro.customnickname.util.NickDisplayBuilder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.UUID;
 
 @Mixin(PlayerTeam.class)
@@ -39,7 +41,15 @@ public abstract class ScoreboardHudMixin {
         if (raw.isBlank()) return;
 
         PlayerInfo matched = customnickname$findBestPlayerMatch(raw);
-        if (matched == null) return;
+        if (matched == null) {
+            if (StorageConfig.isTabTextFallback()) {
+                MutableComponent fallback = NickDisplayBuilder.replaceConfiguredNamesInComponent(original, null);
+                if (fallback != null) {
+                    cir.setReturnValue(fallback);
+                }
+            }
+            return;
+        }
 
         UUID uuid = matched.getProfile().id();
         String currentName = matched.getProfile().name();
@@ -48,7 +58,15 @@ public abstract class ScoreboardHudMixin {
         NickConfig.updateUsernameIfChanged(uuid, currentName);
 
         NickEntry nick = NickConfig.get(uuid);
-        if (nick == null) return;
+        if (nick == null) {
+            if (StorageConfig.isTabTextFallback()) {
+                MutableComponent fallback = NickDisplayBuilder.replaceConfiguredNamesInComponent(original, matched.getTeam());
+                if (fallback != null) {
+                    cir.setReturnValue(fallback);
+                }
+            }
+            return;
+        }
 
         PlayerTeam playerTeam = matched.getTeam();
         MutableComponent replaced = NickDisplayBuilder.replaceInOriginalOrFallback(original.copy(), currentName, nick, playerTeam, true, true);
@@ -76,7 +94,9 @@ public abstract class ScoreboardHudMixin {
 
     @Unique
     private static boolean customnickname$containsStandaloneName(String raw, String name) {
-        int index = raw.indexOf(name);
+        String rawLower = raw.toLowerCase(Locale.ROOT);
+        String nameLower = name.toLowerCase(Locale.ROOT);
+        int index = rawLower.indexOf(nameLower);
         while (index >= 0) {
             int end = index + name.length();
             boolean leftOk = index == 0 || !customnickname$isNameChar(raw.charAt(index - 1));
@@ -84,7 +104,7 @@ public abstract class ScoreboardHudMixin {
             if (leftOk && rightOk) {
                 return true;
             }
-            index = raw.indexOf(name, index + 1);
+            index = rawLower.indexOf(nameLower, index + 1);
         }
         return false;
     }

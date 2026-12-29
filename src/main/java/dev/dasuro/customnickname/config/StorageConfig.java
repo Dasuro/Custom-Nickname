@@ -28,6 +28,7 @@ public class StorageConfig {
     private static StorageMode mode = StorageMode.GLOBAL;
     private static boolean showIndicator = false;
     private static boolean showServerColorMarker = false;
+    private static boolean tabTextFallback = true;
 
     /** The indicator character appended to nicknames when the option is enabled. */
     public static final String INDICATOR = " \u270E"; // yellow pencil ✎
@@ -39,6 +40,7 @@ public class StorageConfig {
             mode = StorageMode.GLOBAL;
             showIndicator = false;
             showServerColorMarker = false;
+            tabTextFallback = true;
             return;
         }
 
@@ -60,10 +62,16 @@ public class StorageConfig {
             } else {
                 showServerColorMarker = false;
             }
+            if (obj != null && obj.has("tabTextFallback")) {
+                tabTextFallback = obj.get("tabTextFallback").getAsBoolean();
+            } else {
+                tabTextFallback = true;
+            }
         } catch (Exception e) {
             mode = StorageMode.GLOBAL;
             showIndicator = false;
             showServerColorMarker = false;
+            tabTextFallback = true;
         }
     }
 
@@ -73,6 +81,7 @@ public class StorageConfig {
             obj.addProperty("storageMode", mode.name());
             obj.addProperty("showIndicator", showIndicator);
             obj.addProperty("showServerColorMarker", showServerColorMarker);
+            obj.addProperty("tabTextFallback", tabTextFallback);
             GSON.toJson(obj, w);
         } catch (Exception e) {
             e.printStackTrace();
@@ -106,6 +115,16 @@ public class StorageConfig {
     public static void setShowServerColorMarker(boolean value) {
         if (value == showServerColorMarker) return;
         showServerColorMarker = value;
+        save();
+    }
+
+    public static boolean isTabTextFallback() {
+        return tabTextFallback;
+    }
+
+    public static void setTabTextFallback(boolean value) {
+        if (value == tabTextFallback) return;
+        tabTextFallback = value;
         save();
     }
 }

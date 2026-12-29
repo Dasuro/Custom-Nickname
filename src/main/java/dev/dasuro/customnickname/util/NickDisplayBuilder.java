@@ -1,5 +1,6 @@
 package dev.dasuro.customnickname.util;
 
+import dev.dasuro.customnickname.config.NickConfig;
 import dev.dasuro.customnickname.config.NickEntry;
 import dev.dasuro.customnickname.config.StorageConfig;
 import net.minecraft.network.chat.Component;
@@ -12,11 +13,22 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.scores.PlayerTeam;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class NickDisplayBuilder {
+
+    private static final String MC_NAME_CHARS = "[A-Za-z0-9_]";
+
+    private static int cachedConfigVersion = -1;
+    private static Pattern cachedNamePattern = null;
+    private static Map<String, NickEntry> cachedEntriesByLowerName = Map.of();
 
     private NickDisplayBuilder() {
     }
@@ -90,6 +102,12 @@ public final class NickDisplayBuilder {
         }
 
         if (keepOriginalWhenNameNotFound && original != null) {
+            if (StorageConfig.isTabTextFallback()) {
+                MutableComponent textMatched = replaceConfiguredNamesInComponent(original, team);
+                if (textMatched != null) {
+                    return textMatched;
+                }
+            }
             if (strictHideAffixesWhenDisabled
                     && (!nick.showPrefix || !nick.showSuffix)) {
                 MutableComponent baseName = buildStyledBaseName(currentName, original, team);
@@ -118,6 +136,182 @@ public final class NickDisplayBuilder {
             }
         }
         return rawBuilder.toString();
+    }
+
+    /**
+     * Fallback replacer for server-generated/fake tab list entries whose UUID or
+     * GameProfile name does not match a configured player entry. Replaces all
+     * standalone configured usernames in one pass while preserving surrounding
+     * server text, styles, and inline object components (e.g. player heads).
+     *
+     * @return the rebuilt component, or {@code null} if no configured username matched.
+     */
+    public static MutableComponent replaceConfiguredNamesInComponent(MutableComponent original, PlayerTeam team) {
+        if (original == null || isAlreadyProcessed(original)) {
+            return null;
+        }
+
+        ensureNameCache();
+        Pattern pattern = cachedNamePattern;
+        Map<String, NickEntry> entriesByLowerName = cachedEntriesByLowerName;
+        if (pattern == null || entriesByLowerName.isEmpty()) {
+            return null;
+        }
+
+        List<FlattenedToken> tokens = new ArrayList<>();
+        flattenTokens(original, Style.EMPTY, tokens, new int[]{0});
+        if (tokens.isEmpty()) {
+            return null;
+        }
+
+        StringBuilder rawBuilder = new StringBuilder();
+        for (FlattenedToken token : tokens) {
+            if (token instanceof StyledSegment seg) {
+                rawBuilder.append(seg.text());
+            }
+        }
+
+        String raw = rawBuilder.toString();
+        if (raw.isEmpty()) {
+            return null;
+        }
+
+        Matcher matcher = pattern.matcher(raw);
+        List<NameMatch> matches = null;
+        while (matcher.find()) {
+            String key = matcher.group(1).toLowerCase(Locale.ROOT);
+            NickEntry entry = entriesByLowerName.get(key);
+            if (entry == null) {
+                continue;
+            }
+            if (matches == null) {
+                matches = new ArrayList<>();
+            }
+            matches.add(new NameMatch(matcher.start(1), matcher.end(1), entry));
+        }
+
+        if (matches == null || matches.isEmpty()) {
+            return null;
+        }
+
+        MutableComponent result = Component.empty();
+        int pos = 0;
+        int mi = 0;
+
+        for (FlattenedToken token : tokens) {
+            if (token instanceof ObjectSegment obj) {
+                while (mi < matches.size() && matches.get(mi).end() <= obj.rawPos()) {
+                    mi++;
+                }
+                boolean insideMatch = mi < matches.size()
+                        && obj.rawPos() > matches.get(mi).start()
+                        && obj.rawPos() < matches.get(mi).end();
+                if (!insideMatch) {
+                    result.append(obj.component().copy());
+                }
+                continue;
+            }
+
+            StyledSegment seg = (StyledSegment) token;
+            int segStart = pos;
+            int segEnd = pos + seg.text().length();
+            pos = segEnd;
+
+            int cursor = segStart;
+            while (cursor < segEnd) {
+                while (mi < matches.size() && matches.get(mi).end() <= cursor) {
+                    mi++;
+                }
+
+                if (mi >= matches.size() || segEnd <= matches.get(mi).start()) {
+                    result.append(
+                            Component.literal(seg.text().substring(cursor - segStart))
+                                    .setStyle(seg.style())
+                    );
+                    break;
+                }
+
+                NameMatch match = matches.get(mi);
+                if (cursor < match.start()) {
+                    result.append(
+                            Component.literal(seg.text().substring(cursor - segStart, match.start() - segStart))
+                                    .setStyle(seg.style())
+                    );
+                    cursor = match.start();
+                }
+
+                if (cursor == match.start()) {
+                    MutableComponent baseName = reconstructRange(tokens, match.start(), match.end(), false, false);
+                    if (baseName == null || baseName.getString().isEmpty()) {
+                        baseName = buildStyledBaseName(match.entry().username, null, team);
+                    }
+                    MutableComponent nickComponent = ColorParser.buildNick(match.entry(), baseName);
+                    result.append(nickComponent);
+                    appendServerColorMarker(result, match.entry(), baseName, team);
+                }
+
+                cursor = Math.min(segEnd, match.end());
+                if (cursor == match.end()) {
+                    mi++;
+                }
+            }
+        }
+
+        if (StorageConfig.isShowIndicator()) {
+            result.append(
+                    Component.literal(StorageConfig.INDICATOR)
+                            .withColor(0xFFFF00)
+            );
+        }
+
+        return result;
+    }
+
+    private static void ensureNameCache() {
+        int currentVersion = NickConfig.getVersion();
+        if (cachedConfigVersion == currentVersion) {
+            return;
+        }
+
+        Map<String, NickEntry> all = NickConfig.getAll();
+        if (all.isEmpty()) {
+            cachedEntriesByLowerName = Map.of();
+            cachedNamePattern = null;
+            cachedConfigVersion = currentVersion;
+            return;
+        }
+
+        List<NickEntry> candidates = new ArrayList<>();
+        Map<String, NickEntry> byLower = new HashMap<>();
+        for (NickEntry entry : all.values()) {
+            if (entry == null || entry.username == null || entry.username.isBlank()) {
+                continue;
+            }
+            String lower = entry.username.toLowerCase(Locale.ROOT);
+            if (!byLower.containsKey(lower)) {
+                byLower.put(lower, entry);
+                candidates.add(entry);
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            cachedEntriesByLowerName = Map.of();
+            cachedNamePattern = null;
+            cachedConfigVersion = currentVersion;
+            return;
+        }
+
+        candidates.sort(Comparator.comparingInt((NickEntry e) -> e.username.length()).reversed());
+        List<String> quoted = new ArrayList<>(candidates.size());
+        for (NickEntry entry : candidates) {
+            quoted.add(Pattern.quote(entry.username));
+        }
+
+        cachedEntriesByLowerName = byLower;
+        cachedNamePattern = Pattern.compile(
+                "(?i)(?<!" + MC_NAME_CHARS + ")(" + String.join("|", quoted) + ")(?!" + MC_NAME_CHARS + ")"
+        );
+        cachedConfigVersion = currentVersion;
     }
 
     private static MutableComponent replaceInsideOriginal(MutableComponent original, String currentName, NickEntry nick, PlayerTeam team, boolean allowMissingTeamAffixesFallback, boolean strictHideAffixesWhenDisabled) {
@@ -310,7 +504,7 @@ public final class NickDisplayBuilder {
             out.add(new ObjectSegment(text.plainCopy().setStyle(effectiveStyle), rawLength[0]));
         } else if (text.getContents() instanceof TranslatableContents tc) {
             Object[] args = tc.getArgs();
-            if (args != null) {
+            if (args != null && args.length > 0) {
                 for (Object arg : args) {
                     if (arg instanceof Component argText) {
                         flattenTokens(argText, effectiveStyle, out, rawLength);
@@ -319,6 +513,8 @@ public final class NickDisplayBuilder {
                         appendFormattedLiteral(argStr, effectiveStyle, out, rawLength);
                     }
                 }
+            } else if (tc.getFallback() != null && !tc.getFallback().isEmpty()) {
+                appendFormattedLiteral(tc.getFallback(), effectiveStyle, out, rawLength);
             }
         } else {
             String fallback = text.plainCopy().getString();
@@ -643,5 +839,8 @@ public final class NickDisplayBuilder {
     }
 
     private record ObjectSegment(Component component, int rawPos) implements FlattenedToken {
+    }
+
+    private record NameMatch(int start, int end, NickEntry entry) {
     }
 }

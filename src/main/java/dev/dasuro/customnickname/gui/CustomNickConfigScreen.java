@@ -54,6 +54,8 @@ public class CustomNickConfigScreen extends Screen {
     private int indicatorLabelY;
     private int serverColorMarkerLabelX;
     private int serverColorMarkerLabelY;
+    private int tabTextFallbackLabelX;
+    private int tabTextFallbackLabelY;
     private ErrorModal errorModal;
     private Button addTabBtn;
     private Button entriesTabBtn;
@@ -448,6 +450,27 @@ public class CustomNickConfigScreen extends Screen {
 
         this.serverColorMarkerLabelX = markerStartX;
         this.serverColorMarkerLabelY = markerY + (btnH - this.font.lineHeight) / 2;
+
+        // --- Tab list text fallback toggle ---
+        int fallbackY = markerY + btnH + 8;
+        int fallbackLabelWidth = this.font.width(t("tab_text_fallback_label"));
+        int fallbackBtnW = 60;
+        int fallbackTotalW = fallbackLabelWidth + fallbackBtnW;
+        int fallbackStartX = (this.width - fallbackTotalW) / 2;
+
+        Button fallbackBtn = Button.builder(
+                        StorageConfig.isTabTextFallback() ? t("state.on") : t("state.off"),
+                        b -> {
+                            StorageConfig.setTabTextFallback(!StorageConfig.isTabTextFallback());
+                            b.setMessage(StorageConfig.isTabTextFallback() ? t("state.on") : t("state.off"));
+                        })
+                .bounds(fallbackStartX + fallbackLabelWidth, fallbackY, fallbackBtnW, btnH)
+                .tooltip(Tooltip.create(t("tooltip.tab_text_fallback")))
+                .build();
+        this.addRenderableWidget(fallbackBtn);
+
+        this.tabTextFallbackLabelX = fallbackStartX;
+        this.tabTextFallbackLabelY = fallbackY + (btnH - this.font.lineHeight) / 2;
     }
 
     @Override
@@ -510,6 +533,7 @@ public class CustomNickConfigScreen extends Screen {
             context.text(this.font, t("storage_mode_label"), optionsLabelX, optionsLabelY, 0xFFFFFFFF, true);
             context.text(this.font, t("indicator_label"), indicatorLabelX, indicatorLabelY, 0xFFFFFFFF, true);
             context.text(this.font, t("server_color_marker_label"), serverColorMarkerLabelX, serverColorMarkerLabelY, 0xFFFFFFFF, true);
+            context.text(this.font, t("tab_text_fallback_label"), tabTextFallbackLabelX, tabTextFallbackLabelY, 0xFFFFFFFF, true);
         }
 
         if (tab == Tab.ADD && addPreviewY != -1) {
