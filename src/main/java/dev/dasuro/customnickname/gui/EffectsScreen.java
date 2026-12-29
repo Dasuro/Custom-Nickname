@@ -14,7 +14,6 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Subscreen styled after the Rainbow toggle/slider layout to configure all
@@ -129,7 +128,7 @@ public class EffectsScreen extends Screen {
                 if (entry.rainbow) {
                     entry.rainbowSpeed = speed;
                 }
-                this.setMessage(t("speed", String.format(Locale.ROOT, "%.1f", speed)));
+                this.setMessage(t("speed", formatOneDecimal(speed)));
             }
 
             @Override
@@ -153,7 +152,7 @@ public class EffectsScreen extends Screen {
             @Override
             protected void updateMessage() {
                 entry.effectIntensity = (float) (0.2f + this.value * 2.8f);
-                this.setMessage(t("intensity", String.format(Locale.ROOT, "%.1f", entry.effectIntensity)));
+                this.setMessage(t("intensity", formatOneDecimal(entry.effectIntensity)));
             }
 
             @Override
@@ -330,6 +329,12 @@ public class EffectsScreen extends Screen {
                 .copy()
                 .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
         return Component.translatable(I18N_BASE + "toggle", t("name." + effectId), state);
+    }
+
+    private static String formatOneDecimal(float value) {
+        int tenths = Math.round(value * 10.0f);
+        int abs = Math.abs(tenths);
+        return (tenths < 0 ? "-" : "") + (abs / 10) + "." + (abs % 10);
     }
 
     private static Component t(String key, Object... args) {
