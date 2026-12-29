@@ -205,16 +205,16 @@ public class EffectsScreen extends Screen {
         int bottomY = this.height - 26;
 
         this.addRenderableWidget(
-                Button.builder(t("button.reset"), b -> {
-                            entry.clearEffects();
-                            this.init();
-                        })
+                Button.builder(t("button.done"), b -> this.onClose())
                         .bounds(bottomStartX, bottomY, bottomBtnW, 20)
                         .build()
         );
 
         this.addRenderableWidget(
-                Button.builder(t("button.done"), b -> this.onClose())
+                Button.builder(t("button.reset"), b -> {
+                            entry.clearEffects();
+                            this.init();
+                        })
                         .bounds(bottomStartX + bottomBtnW + bottomGap, bottomY, bottomBtnW, 20)
                         .build()
         );

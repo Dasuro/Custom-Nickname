@@ -37,9 +37,6 @@ public class GradientEffect extends BaseEffect {
 
     @Override
     public void apply(EffectSettings settings) {
-        if (settings.isShadow) {
-            return;
-        }
         float tIndex = span > 0.0F ? ((settings.index % span) + span) % span / span : 0.0F;
         float tTime = speed != 0.0F ? (float) ((Util.getMillis() * 0.001) * speed % 1.0) : 0.0F;
         float t = ((tIndex + tTime) % 1.0F + 1.0F) % 1.0F;
@@ -66,9 +63,10 @@ public class GradientEffect extends BaseEffect {
             };
         }
 
-        settings.r = rgb[0];
-        settings.g = rgb[1];
-        settings.b = rgb[2];
+        float dim = settings.isShadow ? 0.25F : 1.0F;
+        settings.r = rgb[0] * dim;
+        settings.g = rgb[1] * dim;
+        settings.b = rgb[2] * dim;
     }
 
     @Override

@@ -47,17 +47,15 @@ public class RainbowEffect extends BaseEffect {
 
     @Override
     public void apply(EffectSettings settings) {
-        if (settings.isShadow) {
-            return;
-        }
         float time = Util.getMillis() * 0.02F * speed;
         float raw = reverse ? (settings.index * phase - time) : (time + settings.index * phase);
         float hue = ((raw % 30.0F) / 30.0F);
         hue = (hue % 1.0F + 1.0F) % 1.0F;
         int color = Mth.hsvToRgb(hue, saturation, brightness);
-        settings.r = (color >> 16 & 255) / 255.0F;
-        settings.g = (color >> 8 & 255) / 255.0F;
-        settings.b = (color & 255) / 255.0F;
+        float dim = settings.isShadow ? 0.25F : 1.0F;
+        settings.r = ((color >> 16 & 255) / 255.0F) * dim;
+        settings.g = ((color >> 8 & 255) / 255.0F) * dim;
+        settings.b = ((color & 255) / 255.0F) * dim;
     }
 
     @Override

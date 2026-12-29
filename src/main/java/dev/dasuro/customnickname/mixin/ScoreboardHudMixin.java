@@ -35,7 +35,7 @@ public abstract class ScoreboardHudMixin {
         MutableComponent original = originalReturn == null ? null : originalReturn.copy();
         if (original == null) return;
 
-        String raw = original.getString();
+        String raw = NickDisplayBuilder.extractSearchableText(original);
         if (raw.isBlank()) return;
 
         PlayerInfo matched = customnickname$findBestPlayerMatch(raw);

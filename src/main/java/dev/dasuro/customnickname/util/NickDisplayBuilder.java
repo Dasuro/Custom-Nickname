@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.ObjectContents;
 import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.scores.PlayerTeam;
@@ -104,18 +105,35 @@ public final class NickDisplayBuilder {
         return buildDisplay(nick, team, nickComponent, baseName);
     }
 
+    public static String extractSearchableText(Component text) {
+        if (text == null) {
+            return "";
+        }
+        List<FlattenedToken> tokens = new ArrayList<>();
+        flattenTokens(text, Style.EMPTY, tokens, new int[]{0});
+        StringBuilder rawBuilder = new StringBuilder();
+        for (FlattenedToken token : tokens) {
+            if (token instanceof StyledSegment seg) {
+                rawBuilder.append(seg.text());
+            }
+        }
+        return rawBuilder.toString();
+    }
+
     private static MutableComponent replaceInsideOriginal(MutableComponent original, String currentName, NickEntry nick, PlayerTeam team, boolean allowMissingTeamAffixesFallback, boolean strictHideAffixesWhenDisabled) {
         if (original == null || currentName == null || currentName.isBlank()) {
             return null;
         }
 
-        List<StyledSegment> segments = new ArrayList<>();
-        flattenText(original, segments);
-        if (segments.isEmpty()) return null;
+        List<FlattenedToken> tokens = new ArrayList<>();
+        flattenTokens(original, Style.EMPTY, tokens, new int[]{0});
+        if (tokens.isEmpty()) return null;
 
         StringBuilder rawBuilder = new StringBuilder();
-        for (StyledSegment seg : segments) {
-            rawBuilder.append(seg.text());
+        for (FlattenedToken token : tokens) {
+            if (token instanceof StyledSegment seg) {
+                rawBuilder.append(seg.text());
+            }
         }
 
         String raw = rawBuilder.toString();
@@ -126,7 +144,7 @@ public final class NickDisplayBuilder {
         int end = start + currentName.length();
 
         MutableComponent baseName;
-        MutableComponent extractedName = reconstructRange(segments, start, end);
+        MutableComponent extractedName = reconstructRange(tokens, start, end, false, false);
         if (extractedName != null && !extractedName.getString().isEmpty()) {
             baseName = extractedName;
         } else {
@@ -135,6 +153,8 @@ public final class NickDisplayBuilder {
 
         String beforeName = raw.substring(0, start);
         String afterName = raw.substring(end);
+        boolean hasPrefixObjects = hasObjectInRange(tokens, 0, start);
+        boolean hasSuffixObjects = hasObjectInRange(tokens, end, raw.length());
         String teamPrefix = team != null
                 ? team.getPlayerPrefix().getString()
                 : "";
@@ -145,8 +165,8 @@ public final class NickDisplayBuilder {
         MutableComponent result = Component.empty();
 
         if (nick.showPrefix) {
-            if (!beforeName.isEmpty()) {
-                result.append(reconstructRange(segments, 0, start));
+            if (!beforeName.isEmpty() || hasPrefixObjects) {
+                result.append(reconstructRange(tokens, 0, start, true, true));
             } else if (allowMissingTeamAffixesFallback
                     && team != null
                     && !teamPrefix.isEmpty()) {
@@ -157,7 +177,7 @@ public final class NickDisplayBuilder {
             if (!nonPrefix.isEmpty()) {
                 int nonPrefixStart = start - nonPrefix.length();
                 if (nonPrefixStart >= 0) {
-                    result.append(reconstructRange(segments, nonPrefixStart, start));
+                    result.append(reconstructRange(tokens, nonPrefixStart, start, true, true));
                 }
             }
         }
@@ -165,8 +185,8 @@ public final class NickDisplayBuilder {
         result.append(ColorParser.buildNick(nick, baseName));
 
         if (nick.showSuffix) {
-            if (!afterName.isEmpty()) {
-                result.append(reconstructRange(segments, end, raw.length()));
+            if (!afterName.isEmpty() || hasSuffixObjects) {
+                result.append(reconstructRange(tokens, end, raw.length(), true, true));
             } else if (allowMissingTeamAffixesFallback
                     && team != null
                     && !teamSuffix.isEmpty()) {
@@ -179,9 +199,11 @@ public final class NickDisplayBuilder {
                 if (nonSuffixStart >= end) {
                     result.append(
                             reconstructRange(
-                                    segments,
+                                    tokens,
                                     nonSuffixStart,
-                                    raw.length()
+                                    raw.length(),
+                                    true,
+                                    true
                             )
                     );
                 }
@@ -266,38 +288,57 @@ public final class NickDisplayBuilder {
     }
 
     private static void flattenText(Component text, List<StyledSegment> out) {
-        flattenText(text, Style.EMPTY, out);
+        List<FlattenedToken> tokens = new ArrayList<>();
+        flattenTokens(text, Style.EMPTY, tokens, new int[]{0});
+        for (FlattenedToken token : tokens) {
+            if (token instanceof StyledSegment seg) {
+                out.add(seg);
+            }
+        }
     }
 
-    private static void flattenText(Component text, Style inheritedStyle, List<StyledSegment> out) {
+    private static void flattenTokens(Component text, Style inheritedStyle, List<FlattenedToken> out, int[] rawLength) {
         if (text == null) return;
 
         Style effectiveStyle = resolveStyle(inheritedStyle, text.getStyle());
 
         if (text.getContents() instanceof PlainTextContents plain) {
-            appendFormattedLiteral(plain.text(), effectiveStyle, out);
+            appendFormattedLiteral(plain.text(), effectiveStyle, out, rawLength);
+        } else if (text.getContents() instanceof ObjectContents) {
+            // Preserve inline object components (e.g. player head sprites / atlas sprites)
+            // verbatim instead of flattening them to fallback text like "[unknown player head]".
+            out.add(new ObjectSegment(text.plainCopy().setStyle(effectiveStyle), rawLength[0]));
         } else if (text.getContents() instanceof TranslatableContents tc) {
             Object[] args = tc.getArgs();
             if (args != null) {
                 for (Object arg : args) {
                     if (arg instanceof Component argText) {
-                        flattenText(argText, effectiveStyle, out);
+                        flattenTokens(argText, effectiveStyle, out, rawLength);
                     } else if (arg instanceof String argStr
                             && !argStr.isEmpty()) {
-                        appendFormattedLiteral(argStr, effectiveStyle, out);
+                        appendFormattedLiteral(argStr, effectiveStyle, out, rawLength);
                     }
                 }
             }
         } else {
             String fallback = text.plainCopy().getString();
             if (fallback != null && !fallback.isEmpty()) {
-                appendFormattedLiteral(fallback, effectiveStyle, out);
+                appendFormattedLiteral(fallback, effectiveStyle, out, rawLength);
             }
         }
 
         for (Component sibling : text.getSiblings()) {
-            flattenText(sibling, effectiveStyle, out);
+            flattenTokens(sibling, effectiveStyle, out, rawLength);
         }
+    }
+
+    private static boolean hasObjectInRange(List<FlattenedToken> tokens, int start, int end) {
+        for (FlattenedToken token : tokens) {
+            if (token instanceof ObjectSegment obj && obj.rawPos() >= start && obj.rawPos() <= end) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Style resolveStyle(Style parent, Style child) {
@@ -310,13 +351,14 @@ public final class NickDisplayBuilder {
         return child.applyTo(parent);
     }
 
-    private static void appendFormattedLiteral(String raw, Style baseStyle, List<StyledSegment> out) {
+    private static void appendFormattedLiteral(String raw, Style baseStyle, List<FlattenedToken> out, int[] rawLength) {
         if (raw == null || raw.isEmpty()) return;
 
         Style current = baseStyle != null ? baseStyle : Style.EMPTY;
 
         if (raw.indexOf('§') == -1) {
             out.add(new StyledSegment(raw, current));
+            rawLength[0] += raw.length();
             return;
         }
 
@@ -326,7 +368,7 @@ public final class NickDisplayBuilder {
             if (raw.charAt(i) == '§') {
                 int hexColor = parseHexColorAt(raw, i);
                 if (hexColor >= 0) {
-                    flushStyledSegment(out, buf, current);
+                    flushStyledSegment(out, buf, current, rawLength);
                     current = current.withColor(TextColor.fromRgb(hexColor));
                     i += 14;
                     continue;
@@ -335,7 +377,7 @@ public final class NickDisplayBuilder {
                 if (i + 1 < raw.length()) {
                     char code = Character.toLowerCase(raw.charAt(i + 1));
                     if (isLegacySectionCode(code)) {
-                        flushStyledSegment(out, buf, current);
+                        flushStyledSegment(out, buf, current, rawLength);
                         current = applyLegacyCode(current, code);
                         i += 2;
                         continue;
@@ -347,16 +389,19 @@ public final class NickDisplayBuilder {
             i++;
         }
 
-        flushStyledSegment(out, buf, current);
+        flushStyledSegment(out, buf, current, rawLength);
     }
 
     private static void flushStyledSegment(
-            List<StyledSegment> out,
+            List<FlattenedToken> out,
             StringBuilder buf,
-            Style style
+            Style style,
+            int[] rawLength
     ) {
         if (buf.length() == 0) return;
-        out.add(new StyledSegment(buf.toString(), style));
+        String text = buf.toString();
+        out.add(new StyledSegment(text, style));
+        rawLength[0] += text.length();
         buf.setLength(0);
     }
 
@@ -447,6 +492,42 @@ public final class NickDisplayBuilder {
         if (start < 0) return null;
 
         return reconstructRange(segments, start, start + currentName.length());
+    }
+
+    private static MutableComponent reconstructRange(List<FlattenedToken> tokens, int start, int end, boolean includeStartObjects, boolean includeEndObjects) {
+        MutableComponent result = Component.empty();
+        int pos = 0;
+
+        for (FlattenedToken token : tokens) {
+            if (token instanceof ObjectSegment obj) {
+                int objPos = obj.rawPos();
+                boolean inside = objPos > start && objPos < end;
+                boolean atStart = includeStartObjects && objPos == start;
+                boolean atEnd = includeEndObjects && objPos == end;
+                if (inside || atStart || atEnd) {
+                    result.append(obj.component().copy());
+                }
+                continue;
+            }
+
+            StyledSegment seg = (StyledSegment) token;
+            int segStart = pos;
+            int segEnd = pos + seg.text().length();
+            pos = segEnd;
+
+            if (segEnd <= start || segStart >= end) continue;
+
+            int from = Math.max(start - segStart, 0);
+            int to = Math.min(end - segStart, seg.text().length());
+            if (from < to) {
+                result.append(
+                        Component.literal(seg.text().substring(from, to))
+                                .setStyle(seg.style())
+                );
+            }
+        }
+
+        return result;
     }
 
     private static MutableComponent reconstructRange(List<StyledSegment> segments, int start, int end) {
@@ -555,6 +636,12 @@ public final class NickDisplayBuilder {
         return false;
     }
 
-    private record StyledSegment(String text, Style style) {
+    private sealed interface FlattenedToken permits StyledSegment, ObjectSegment {
+    }
+
+    private record StyledSegment(String text, Style style) implements FlattenedToken {
+    }
+
+    private record ObjectSegment(Component component, int rawPos) implements FlattenedToken {
     }
 }

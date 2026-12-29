@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.ObjectContents;
 import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
@@ -83,6 +84,10 @@ public class ColorParser {
                 base = applyConfiguredEffects(base, colorEffect, motionEffects);
             }
         }
+
+        // Bake a fallback RGB TextColor for colorful effects (rainbow/grad) so renderers
+        // that strip custom Style fields (e.g. LabyMod) still display colors instead of white.
+        base = bakeColorfulFallbackColors(base);
 
         return inheritNameInteraction(base, serverOriginal);
     }
@@ -564,6 +569,96 @@ public class ColorParser {
         return false;
     }
 
+    private static MutableComponent bakeColorfulFallbackColors(MutableComponent root) {
+        if (root == null || !containsColorfulEffect(root)) {
+            return root;
+        }
+        return bakeColorfulFallbackColors(root, Style.EMPTY, new int[]{0});
+    }
+
+    private static boolean containsColorfulEffect(Component component) {
+        if (component == null) {
+            return false;
+        }
+        Style style = component.getStyle();
+        if (style != null && hasColorfulEffect(EffectStyleAccess.of(style).customnickname$getEffects())) {
+            return true;
+        }
+        for (Component sibling : component.getSiblings()) {
+            if (containsColorfulEffect(sibling)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static MutableComponent bakeColorfulFallbackColors(
+            Component component,
+            Style inheritedStyle,
+            int[] charIndex
+    ) {
+        Style effectiveStyle = resolveStyle(inheritedStyle, component.getStyle());
+        ImmutableList<Effect> effects = EffectStyleAccess.of(effectiveStyle).customnickname$getEffects();
+        boolean colorful = hasColorfulEffect(effects);
+
+        MutableComponent rebuilt;
+        if (component.getContents() instanceof PlainTextContents plain) {
+            String text = plain.text();
+            if (text.isEmpty()) {
+                rebuilt = component.plainCopy().setStyle(component.getStyle());
+            } else if (!colorful) {
+                charIndex[0] += text.codePointCount(0, text.length());
+                rebuilt = component.plainCopy().setStyle(component.getStyle());
+            } else {
+                rebuilt = Component.empty().setStyle(component.getStyle());
+                int i = 0;
+                while (i < text.length()) {
+                    int cp = text.codePointAt(i);
+                    int index = charIndex[0]++;
+                    int fallbackRgb = sampleColorfulFallbackRgb(cp, index, effectiveStyle, effects);
+                    Style charStyle = effectiveStyle.withColor(TextColor.fromRgb(fallbackRgb));
+                    rebuilt.append(Component.literal(new String(Character.toChars(cp))).setStyle(charStyle));
+                    i += Character.charCount(cp);
+                }
+            }
+        } else {
+            rebuilt = component.plainCopy().setStyle(component.getStyle());
+        }
+
+        for (Component sibling : component.getSiblings()) {
+            rebuilt.append(bakeColorfulFallbackColors(sibling, effectiveStyle, charIndex));
+        }
+
+        return rebuilt;
+    }
+
+    private static int sampleColorfulFallbackRgb(
+            int codepoint,
+            int index,
+            Style style,
+            ImmutableList<Effect> effects
+    ) {
+        int baseRgb = style.getColor() != null ? style.getColor().getValue() : 0xFFFFFF;
+        dev.dasuro.customnickname.effect.EffectSettings settings =
+                new dev.dasuro.customnickname.effect.EffectSettings(codepoint, index, false);
+        settings.r = ((baseRgb >> 16) & 0xFF) / 255.0F;
+        settings.g = ((baseRgb >> 8) & 0xFF) / 255.0F;
+        settings.b = (baseRgb & 0xFF) / 255.0F;
+        settings.a = 1.0F;
+
+        for (int i = effects.size() - 1; i >= 0; i--) {
+            Effect effect = effects.get(i);
+            if (effect.isColorful()) {
+                effect.apply(settings);
+            }
+        }
+
+        int r = Math.round(Math.clamp(settings.r, 0.0F, 1.0F) * 255.0F);
+        int g = Math.round(Math.clamp(settings.g, 0.0F, 1.0F) * 255.0F);
+        int b = Math.round(Math.clamp(settings.b, 0.0F, 1.0F) * 255.0F);
+        return (r << 16) | (g << 8) | b;
+    }
+
     private static List<StyledChar> extractStyledChars(Component text) {
         List<StyledChar> result = new ArrayList<>();
         flattenText(text, Style.EMPTY, result);
@@ -581,6 +676,9 @@ public class ColorParser {
 
         if (text.getContents() instanceof PlainTextContents plain) {
             appendFormattedLiteralAsChars(plain.text(), effectiveStyle, out);
+        } else if (text.getContents() instanceof ObjectContents) {
+            // Skip inline object components (e.g. player heads) so their fallback text
+            // does not skew style/gradient extraction.
         } else if (text.getContents() instanceof TranslatableContents tc) {
             Object[] args = tc.getArgs();
             if (args != null) {
