@@ -73,6 +73,12 @@
   "gui.customnickname.effects.intensity": "Intensity: %sx",
   "gui.customnickname.effects.gradient_from": "From:",
   "gui.customnickname.effects.gradient_to": "To:",
+  "gui.customnickname.effects.swatch_tooltip": "Click to pick a color",
+  "gui.customnickname.effects.swatch_tooltip_invalid": "Enter a 6-digit hex code (e.g. #5BCEFA) or click to pick",
+  "gui.customnickname.effects.picker.title_from": "Start Color",
+  "gui.customnickname.effects.picker.title_to": "End Color",
+  "gui.customnickname.effects.picker.done": "Done",
+  "gui.customnickname.effects.picker.cancel": "Cancel",
   "gui.customnickname.effects.button.reset": "Reset",
   "gui.customnickname.effects.button.done": "Done",
 

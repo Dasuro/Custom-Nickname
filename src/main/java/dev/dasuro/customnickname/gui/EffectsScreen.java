@@ -1,15 +1,19 @@
 package dev.dasuro.customnickname.gui;
 
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import dev.dasuro.customnickname.config.NickEntry;
+import dev.dasuro.customnickname.gui.widget.HexColorEditBox;
 import dev.dasuro.customnickname.util.ColorParser;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -47,8 +51,15 @@ public class EffectsScreen extends Screen {
     private final List<Button> effectButtons = new ArrayList<>();
     private AbstractSliderButton speedSlider;
     private AbstractSliderButton intensitySlider;
-    private EditBox gradientFromField;
-    private EditBox gradientToField;
+    private HexColorEditBox gradientFromField;
+    private HexColorEditBox gradientToField;
+    private String fromFieldText;
+    private String toFieldText;
+    private boolean syncingGradientFields;
+    private ColorPickerModal colorPickerModal;
+
+    private static final int SWATCH_W = 16;
+    private static final int SWATCH_H = 20;
 
     private int previewY = -1;
     private int gradRowY = -1;
@@ -62,10 +73,17 @@ public class EffectsScreen extends Screen {
         this.parent = parent;
         this.entry = entry;
         this.entry.sanitize();
+        this.fromFieldText = this.entry.gradientFrom;
+        this.toFieldText = this.entry.gradientTo;
     }
 
     @Override
     protected void init() {
+        if (this.colorPickerModal == null) {
+            this.colorPickerModal = new ColorPickerModal(this.font);
+        }
+        this.colorPickerModal.setScreenSize(this.width, this.height);
+
         this.clearWidgets();
         this.effectButtons.clear();
 
@@ -92,7 +110,13 @@ public class EffectsScreen extends Screen {
                             b -> {
                                 boolean next = !entry.hasEffect(effectId);
                                 entry.setEffect(effectId, next);
-                                refreshEffectControls();
+                                if ("grad".equals(effectId) && next) {
+                                    // Rebuild cleanly on the next tick so the hex fields start fresh
+                                    // (matches reopening the screen) without leaving focus on a removed button.
+                                    scheduleRebuild();
+                                } else {
+                                    refreshEffectControls();
+                                }
                             }
                     )
                     .bounds(bx, by, btnW, btnH)
@@ -164,38 +188,47 @@ public class EffectsScreen extends Screen {
         this.gradRowY = sliderY + btnH + 6;
         int fromLabelW = this.font.width(t("gradient_from"));
         int toLabelW = this.font.width(t("gradient_to"));
-        int swatchW = 16;
         int swatchGap = 4;
 
         this.fromLabelX = x;
         int fromFieldX = x + fromLabelW + 4;
-        int fromFieldW = Math.max(48, halfW - fromLabelW - 4 - swatchGap - swatchW);
+        int fromFieldW = Math.max(48, halfW - fromLabelW - 4 - swatchGap - SWATCH_W);
         this.fromSwatchX = fromFieldX + fromFieldW + swatchGap;
 
-        gradientFromField = new EditBox(this.font, fromFieldX, gradRowY, fromFieldW, btnH, t("gradient_from"));
-        gradientFromField.setMaxLength(7);
-        gradientFromField.setValue(entry.gradientFrom);
+        gradientFromField = new HexColorEditBox(this.font, fromFieldX, gradRowY, fromFieldW, btnH, t("gradient_from"));
         gradientFromField.setResponder(val -> {
+            if (syncingGradientFields) {
+                return;
+            }
+            fromFieldText = val;
             if (NickEntry.isValidHex(val)) {
                 entry.gradientFrom = NickEntry.normalizeHex(val, NickEntry.DEFAULT_GRADIENT_FROM);
             }
         });
+        syncingGradientFields = true;
+        gradientFromField.setValue(fromFieldText != null ? fromFieldText : entry.gradientFrom);
+        syncingGradientFields = false;
         this.addRenderableWidget(gradientFromField);
 
         int rightStartX = x + halfW + 8;
         this.toLabelX = rightStartX;
         int toFieldX = rightStartX + toLabelW + 4;
-        int toFieldW = Math.max(48, halfW - toLabelW - 4 - swatchGap - swatchW);
+        int toFieldW = Math.max(48, halfW - toLabelW - 4 - swatchGap - SWATCH_W);
         this.toSwatchX = toFieldX + toFieldW + swatchGap;
 
-        gradientToField = new EditBox(this.font, toFieldX, gradRowY, toFieldW, btnH, t("gradient_to"));
-        gradientToField.setMaxLength(7);
-        gradientToField.setValue(entry.gradientTo);
+        gradientToField = new HexColorEditBox(this.font, toFieldX, gradRowY, toFieldW, btnH, t("gradient_to"));
         gradientToField.setResponder(val -> {
+            if (syncingGradientFields) {
+                return;
+            }
+            toFieldText = val;
             if (NickEntry.isValidHex(val)) {
                 entry.gradientTo = NickEntry.normalizeHex(val, NickEntry.DEFAULT_GRADIENT_TO);
             }
         });
+        syncingGradientFields = true;
+        gradientToField.setValue(toFieldText != null ? toFieldText : entry.gradientTo);
+        syncingGradientFields = false;
         this.addRenderableWidget(gradientToField);
 
         int bottomBtnW = 100;
@@ -212,13 +245,23 @@ public class EffectsScreen extends Screen {
         this.addRenderableWidget(
                 Button.builder(t("button.reset"), b -> {
                             entry.clearEffects();
-                            this.init();
+                            fromFieldText = entry.gradientFrom;
+                            toFieldText = entry.gradientTo;
+                            scheduleRebuild();
                         })
                         .bounds(bottomStartX + bottomBtnW + bottomGap, bottomY, bottomBtnW, 20)
                         .build()
         );
 
         refreshEffectControls();
+    }
+
+    private void scheduleRebuild() {
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().gui.screen() == this) {
+                this.rebuildWidgets();
+            }
+        });
     }
 
     private void refreshEffectControls() {
@@ -237,13 +280,20 @@ public class EffectsScreen extends Screen {
             intensitySlider.active = hasIntensity;
             intensitySlider.setTooltip(buildIntensityTooltip(entry));
         }
-        if (gradientFromField != null) {
-            gradientFromField.active = gradActive;
-            gradientFromField.setEditable(gradActive);
+        applyGradientFieldState(gradientFromField, gradActive);
+        applyGradientFieldState(gradientToField, gradActive);
+    }
+
+    private void applyGradientFieldState(HexColorEditBox field, boolean active) {
+        if (field == null) {
+            return;
         }
-        if (gradientToField != null) {
-            gradientToField.active = gradActive;
-            gradientToField.setEditable(gradActive);
+        field.active = active;
+        field.setEditable(active);
+        if (active) {
+            field.setCanChangeValue(true);
+        } else if (field.isFocused()) {
+            this.setFocused(null);
         }
     }
 
@@ -255,6 +305,10 @@ public class EffectsScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
+
         super.extractRenderState(context);
 
         context.text(this.font, t("title"), 10, 8, 0xFFFFFF, true);
@@ -292,36 +346,188 @@ public class EffectsScreen extends Screen {
         }
 
         if (gradRowY != -1) {
-            int labelColor = entry.hasEffect("grad") ? 0xFFFFFFFF : 0xFF888888;
-            int labelY = gradRowY + (20 - this.font.lineHeight) / 2;
+            boolean gradActive = entry.hasEffect("grad");
+            boolean modalOpen = colorPickerModal != null && colorPickerModal.isOpen();
+            int labelColor = gradActive ? 0xFFFFFFFF : 0xFF888888;
+            int labelY = gradRowY + (SWATCH_H - this.font.lineHeight) / 2;
             context.text(this.font, t("gradient_from"), fromLabelX, labelY, labelColor, true);
             context.text(this.font, t("gradient_to"), toLabelX, labelY, labelColor, true);
 
-            drawColorSwatch(context, fromSwatchX, gradRowY, 16, 20, parseHexArgb(entry.gradientFrom, 0xFF5BCEFA), entry.hasEffect("grad"));
-            drawColorSwatch(context, toSwatchX, gradRowY, 16, 20, parseHexArgb(entry.gradientTo, 0xFFF5A9B8), entry.hasEffect("grad"));
+            Integer fromArgb = gradientFromField != null ? gradientFromField.parseArgbOrNull() : null;
+            Integer toArgb = gradientToField != null ? gradientToField.parseArgbOrNull() : null;
+
+            boolean fromHovered = gradActive && !modalOpen && isOverSwatch(mouseX, mouseY, fromSwatchX, gradRowY);
+            boolean toHovered = gradActive && !modalOpen && isOverSwatch(mouseX, mouseY, toSwatchX, gradRowY);
+
+            drawColorSwatch(context, fromSwatchX, gradRowY, SWATCH_W, SWATCH_H, fromArgb, gradActive, fromHovered);
+            drawColorSwatch(context, toSwatchX, gradRowY, SWATCH_W, SWATCH_H, toArgb, gradActive, toHovered);
+
+            if (fromHovered || toHovered) {
+                context.requestCursor(CursorTypes.POINTING_HAND);
+                Integer hoveredArgb = fromHovered ? fromArgb : toArgb;
+                context.setTooltipForNextFrame(
+                        t(hoveredArgb != null ? "swatch_tooltip" : "swatch_tooltip_invalid"),
+                        mouseX,
+                        mouseY
+                );
+            }
+        }
+
+        if (colorPickerModal != null) {
+            colorPickerModal.render(context, mouseX, mouseY, delta);
         }
     }
 
-    private static void drawColorSwatch(GuiGraphicsExtractor context, int x, int y, int w, int h, int argb, boolean active) {
-        int border = active ? 0xFFA0A0A0 : 0xFF555555;
-        int fill = active ? argb : ((argb & 0x00FFFFFF) | 0x66000000);
+    private static void drawColorSwatch(
+            GuiGraphicsExtractor context,
+            int x,
+            int y,
+            int w,
+            int h,
+            Integer argb,
+            boolean active,
+            boolean hovered
+    ) {
+        int border;
+        if (!active) {
+            border = 0xFF555555;
+        } else if (hovered) {
+            border = 0xFFFFFFFF;
+        } else if (argb == null) {
+            border = 0xFF777777;
+        } else {
+            border = 0xFFA0A0A0;
+        }
+
+        int fill;
+        if (argb == null) {
+            // Leave preview empty when the typed hex code is incomplete/invalid.
+            fill = active ? 0xFF111111 : 0x66111111;
+        } else {
+            fill = active ? argb : ((argb & 0x00FFFFFF) | 0x66000000);
+        }
         context.fill(x, y, x + w, y + h, border);
         context.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
     }
 
-    private static int parseHexArgb(String hex, int fallback) {
-        if (!NickEntry.isValidHex(hex)) {
-            return fallback;
+    private boolean isOverSwatch(double mx, double my, int sx, int sy) {
+        return mx >= sx && mx < sx + SWATCH_W && my >= sy && my < sy + SWATCH_H;
+    }
+
+    private void openColorPicker(boolean isFrom) {
+        if (colorPickerModal == null) {
+            colorPickerModal = new ColorPickerModal(this.font);
+            colorPickerModal.setScreenSize(this.width, this.height);
         }
-        String digits = hex.trim();
-        if (digits.startsWith("#")) {
-            digits = digits.substring(1);
+        this.setFocused(null);
+
+        HexColorEditBox field = isFrom ? gradientFromField : gradientToField;
+        String currentText = field != null ? field.getValue() : "";
+        String fallbackHex = isFrom ? entry.gradientFrom : entry.gradientTo;
+        Component title = t(isFrom ? "picker.title_from" : "picker.title_to");
+
+        colorPickerModal.show(
+                title,
+                currentText,
+                fallbackHex,
+                hex -> applyPickedHex(isFrom, hex),
+                () -> restoreGradientField(isFrom, colorPickerModal.getOriginalFieldText(), colorPickerModal.getOriginalEntryHex())
+        );
+    }
+
+    private void applyPickedHex(boolean isFrom, String hex) {
+        String normalized = NickEntry.normalizeHex(
+                hex,
+                isFrom ? NickEntry.DEFAULT_GRADIENT_FROM : NickEntry.DEFAULT_GRADIENT_TO
+        );
+        if (isFrom) {
+            entry.gradientFrom = normalized;
+            fromFieldText = normalized;
+            setFieldTextSilently(gradientFromField, normalized);
+        } else {
+            entry.gradientTo = normalized;
+            toFieldText = normalized;
+            setFieldTextSilently(gradientToField, normalized);
         }
-        try {
-            return 0xFF000000 | Integer.parseInt(digits, 16);
-        } catch (NumberFormatException ignored) {
-            return fallback;
+    }
+
+    private void restoreGradientField(boolean isFrom, String fieldText, String entryHex) {
+        if (isFrom) {
+            entry.gradientFrom = entryHex;
+            fromFieldText = fieldText;
+            setFieldTextSilently(gradientFromField, fieldText);
+        } else {
+            entry.gradientTo = entryHex;
+            toFieldText = fieldText;
+            setFieldTextSilently(gradientToField, fieldText);
         }
+    }
+
+    private void setFieldTextSilently(HexColorEditBox field, String text) {
+        if (field == null) {
+            return;
+        }
+        syncingGradientFields = true;
+        field.setValue(text);
+        syncingGradientFields = false;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.mouseClicked(click, doubleClick);
+        }
+        if (click.isLeftMouse() && entry.hasEffect("grad") && gradRowY != -1) {
+            if (isOverSwatch(click.x(), click.y(), fromSwatchX, gradRowY)) {
+                openColorPicker(true);
+                return true;
+            }
+            if (isOverSwatch(click.x(), click.y(), toSwatchX, gradRowY)) {
+                openColorPicker(false);
+                return true;
+            }
+        }
+        return super.mouseClicked(click, doubleClick);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent click) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.mouseReleased(click);
+        }
+        return super.mouseReleased(click);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.mouseDragged(click, deltaX, deltaY);
+        }
+        return super.mouseDragged(click, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent keyInput) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.keyPressed(keyInput);
+        }
+        return super.keyPressed(keyInput);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent charInput) {
+        if (colorPickerModal != null && colorPickerModal.isOpen()) {
+            return colorPickerModal.charTyped(charInput);
+        }
+        return super.charTyped(charInput);
     }
 
     private static Component effectToggleLabel(String effectId, boolean enabled) {
